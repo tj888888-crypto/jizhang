@@ -1,0 +1,49 @@
+#pgOwe{--ok:light-dark(#1f7a4d,#6fd39f);--g:light-dark(#dcefe4,#163326);--gi:light-dark(#0f3d25,#d6f5e3)}
+#pgOwe .owrap{max-width:760px;margin:0 auto;padding:clamp(16px,3vw,36px) max(4vw,14px) 64px}
+#pgOwe .ohero{background:var(--g);color:var(--gi);border-radius:20px;padding:22px 22px 18px}
+#pgOwe .ohero .lab{font-size:15px;font-weight:600}
+#pgOwe .ohero .big{display:flex;flex-wrap:wrap;gap:2px 22px;font-size:clamp(34px,10vw,56px);font-weight:800;line-height:1.1;margin:4px 0 10px}
+#pgOwe .ohero .big span:empty{display:none}
+#pgOwe .ohero .sub{font-size:14px;font-weight:600;opacity:.8}
+#pgOwe .oacts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 6px}
+#pgOwe .obtn,#oDlg .obtn{min-height:50px;border-radius:14px;border:1.5px solid var(--ink);background:var(--ink);color:var(--card);font-weight:700;padding:0 14px;font-size:16px}
+#pgOwe .obtn.ghost,#oDlg .obtn.ghost{background:transparent;color:var(--ink)}
+#pgOwe .obtn.sm{min-height:40px;font-size:14px;border-radius:10px;font-weight:600}
+#pgOwe .obtn.danger{border-color:var(--red);color:var(--red);background:transparent}
+#pgOwe h2{font-size:20px;margin:26px 0 10px;font-weight:800}
+#pgOwe .p{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:12px;overflow:hidden}
+#pgOwe .ph{width:100%;text-align:left;background:none;border:0;padding:16px;display:block}
+#pgOwe .pr{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#pgOwe .pn{font-weight:700;font-size:18px;overflow-wrap:anywhere}
+#pgOwe .pv{font-weight:800;font-size:21px;color:var(--ok)}
+#pgOwe .pm{font-size:13px;color:var(--mut);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 14px}
+#pgOwe .pbar{height:6px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:10px}
+#pgOwe .pbar i{display:block;height:100%;background:var(--ok)}
+#pgOwe .pb{display:none;padding:0 16px 16px}
+#pgOwe .open .pb{display:block}
+#pgOwe .done .pv{color:var(--mut);font-size:16px}
+#pgOwe table{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 12px}
+#pgOwe th{font-weight:600;color:var(--mut);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);font-size:13px}
+#pgOwe td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right}
+#pgOwe th:first-child,#pgOwe td:first-child{text-align:left}
+#pgOwe td .x{border:0;background:none;color:var(--mut);min-width:36px;min-height:36px;font-size:18px}
+#pgOwe .note{font-size:13px;color:var(--mut);overflow-wrap:anywhere}
+#pgOwe .pf{display:flex;gap:8px;flex-wrap:wrap}#pgOwe .pf .obtn{flex:1 1 110px}
+#pgOwe .oempty{border:1.5px dashed var(--line);border-radius:16px;padding:28px 20px;text-align:center;color:var(--mut)}
+#pgOwe details summary{cursor:pointer;font-size:15px;font-weight:700;color:var(--mut);padding:10px 0;min-height:44px}
+#oDlg{position:fixed;inset:0;background:rgba(10,14,18,.5);display:none;align-items:flex-end;justify-content:center;z-index:20}
+#oDlg.on{display:flex}
+#oDlg .sheet{background:var(--card);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+@media(min-width:600px){#oDlg{align-items:center}#oDlg .sheet{border-radius:20px}}
+#oDlg h3{margin:0 0 14px;font-size:20px}
+#oDlg label{display:block;font-size:14px;font-weight:600;margin:0 0 12px}
+#oDlg input,#oDlg select,#oDlg textarea{display:block;width:100%;margin-top:6px;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--soft);padding:10px 12px;font-size:16px}
+#oDlg textarea{min-height:64px;resize:vertical}
+#oDlg .lb{font-size:14px;font-weight:600;margin:0 0 12px}
+#oDlg .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#oDlg .err{color:var(--red);font-size:14px;min-height:20px;margin:0 0 8px}
+#oDlg .hint{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:14px;margin:0 0 12px}
+#oDlg .cs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;background:var(--soft);border-radius:12px;padding:4px}
+#oDlg .cs label{margin:0;display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:9px;font-weight:600;color:var(--mut);cursor:pointer}
+#oDlg .cs input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+#oDlg .cs label:has(input:checked){background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
