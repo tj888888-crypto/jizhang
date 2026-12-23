@@ -55,7 +55,7 @@ async function key(k){
 }
 
 /* ---------- 打开 / 关闭 ---------- */
-const others=['#pgJz','#pgDebt','#pgOwe'];
+const others=['#pgJz','#pgDebt','#pgOwe','#pgHq'];
 let prevHidden=[];
 function open(){
   if(!pg.hidden)return;
@@ -69,7 +69,7 @@ function close(){
   if(pg.hidden)return;
   pg.hidden=true;unlocked=false;typed='';pg.querySelector('.sbody').innerHTML='';
   others.forEach((s,i)=>{const el=$(s);if(el)el.hidden=prevHidden[i]});
-  const v=$('#pgJz');const p=v&&!v.hidden?(v.dataset.v||'ledger'):(!$('#pgDebt').hidden?'debt':'owe');
+  const v=$('#pgJz');const p=v&&!v.hidden?(v.dataset.v||'ledger'):(!$('#pgDebt').hidden?'debt':$('#pgHq')&&!$('#pgHq').hidden?'swap':'owe');
   document.querySelectorAll('.tabs [data-pg]').forEach(b=>b.classList.toggle('on',b.dataset.pg===p));
   const fab=$('#fab');if(fab)fab.hidden=!(v&&!v.hidden);
 }

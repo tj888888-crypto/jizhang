@@ -66,7 +66,13 @@ h1{margin:0;font-size:34px;line-height:1.05;letter-spacing:.02em}
 .tabs h1{font-size:26px;margin:0 16px 10px 0}
 .tabs button{border:0;background:none;font-size:18px;font-weight:700;color:var(--mut);padding:8px 14px 10px;min-height:44px;border-bottom:3px solid transparent}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
-@media(max-width:640px){.tabs h1{display:none}.tabs button{flex:1;padding:8px 2px 10px;font-size:16px}}
+.tabs [data-pg=swap]{min-width:46px;align-self:stretch;cursor:default;-webkit-tap-highlight-color:transparent}
+.tabs [data-pg=swap].on{border-bottom-color:transparent}
+.tabs button:not([data-pg=ledger]){position:relative}
+.tabs button:not([data-pg=ledger])::after{content:"";position:absolute;left:50%;top:50%;width:2px;height:2px;margin:-1px 0 0 -1px;border-radius:50%;background:var(--mut);opacity:.28}
+.tabs button:not([data-pg=ledger]).on::after{opacity:.5}
+.tabs [data-pg=list],.tabs [data-pg=stat],.tabs [data-pg=list].on,.tabs [data-pg=stat].on,.tabs [data-pg=debt],.tabs [data-pg=owe],.tabs [data-pg=debt].on,.tabs [data-pg=owe].on{color:transparent;border-bottom-color:transparent;cursor:default;-webkit-tap-highlight-color:transparent}
+@media(max-width:640px){.tabs h1{display:none}.tabs nav{gap:2px}.tabs button{flex:1 1 auto;padding:8px 1px 10px;font-size:15px;white-space:nowrap}}
 #pgJz .wrap{grid-template-columns:minmax(0,1fr);max-width:760px}
 #pgJz form.card{position:static;max-height:none;overflow:visible}
 #pgJz[data-v=ledger] .side,#pgJz:not([data-v=ledger]) #fm{display:none}
@@ -80,7 +86,7 @@ h1{margin:0;font-size:34px;line-height:1.05;letter-spacing:.02em}
 #upd{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);z-index:30;border:0;border-radius:999px;background:var(--blue);color:#fff;font-weight:700;font-size:15px;min-height:44px;padding:0 20px;box-shadow:0 8px 24px -8px rgba(0,0,0,.5)}
 </style>
 <button type="button" id="upd" hidden>有新版本，点一下更新</button>
-<header class="tabs"><nav><h1>记账本</h1><button type="button" data-pg="ledger" class="on">记账</button><button type="button" data-pg="list">明细</button><button type="button" data-pg="stat">统计</button><button type="button" data-pg="debt">还债</button><button type="button" data-pg="owe">欠我钱</button></nav></header>
+<header class="tabs"><nav><h1>记账本</h1><button type="button" data-pg="ledger" class="on">记账</button><button type="button" data-pg="list">明细</button><button type="button" data-pg="stat">统计</button><button type="button" data-pg="debt">还债</button><button type="button" data-pg="owe">欠我钱</button><button type="button" data-pg="swap" aria-label="🌽 换钱"></button></nav></header>
 <div id="pgJz">
 <div class="wrap">
 
@@ -360,6 +366,28 @@ textarea.f{min-height:64px;resize:vertical}
 <div id="oDlg" role="dialog" aria-modal="true"><form class="sheet" id="oForm" novalidate></form></div>
 </div>
 
+<link rel="stylesheet" href="hq.css">
+<div id="pgHq" hidden>
+<div class="hwrap">
+<div class="top"><span class="sync" id="hSync">正在连接…</span><span class="sync">🌽 👴 🔪</span></div>
+<section class="hhero" aria-live="polite">
+  <div class="lab">手上还剩</div>
+  <div class="big num"><span id="hE"></span><span id="hC"></span><span id="hU"></span></div>
+  <div class="sub" id="hSub"></div>
+  <div class="hsum"><div class="gain">总利润<b class="num" id="hGain"></b></div><div>一共拿了<b class="num" id="hIn"></b></div><div>一共出了<b class="num" id="hOut"></b></div></div>
+</section>
+<div class="hacts">
+  <button class="hbtn" id="hAdd">拿一笔</button>
+  <button class="hbtn ghost" id="hGo">出一笔</button>
+</div>
+<h2>每次交换</h2>
+<div id="hList"></div>
+<details id="hDoneW" hidden><summary id="hDoneT">已出完</summary><div id="hDone"></div></details>
+<p class="note">点一笔可以看每次出钱的明细。换钱单独记，不算进收入和支出。</p>
+</div>
+<div id="hDlg" role="dialog" aria-modal="true" aria-label="换钱记录"><form class="sheet" id="hForm" novalidate></form></div>
+</div>
+
 <div class="toast" id="toast"><span id="tMsg"></span><button id="tUndo">撤销</button></div>
 
 <script>
@@ -510,7 +538,7 @@ $('list').onclick=e=>{
 $('list').onkeydown=e=>{if(e.key==='Enter'){const it=e.target.closest('[data-id]');if(it)openItem(it.dataset.id)}};
 const openItem=id=>{const e=S.entries.find(x=>x.id===id);if(e&&e.src==='debt'){go('debt');if(window.DEBT&&DEBT.payOf(e.payId))DEBT.edit(e.payId);else toast('这笔来自还债本，在「还债」页修改');return}startEdit(id)};
 /* ---------- 页面切换 ---------- */
-const go=p=>{p=['debt','stat','list','owe'].includes(p)?p:'ledger';const ext=p==='debt'||p==='owe';$('pgJz').hidden=ext;$('pgJz').dataset.v=p;$('pgDebt').hidden=p!=='debt';$('pgOwe').hidden=p!=='owe';$('fab').hidden=ext;
+const go=p=>{p=['debt','stat','list','owe','swap'].includes(p)?p:'ledger';const ext=p==='debt'||p==='owe'||p==='swap';$('pgJz').hidden=ext;$('pgJz').dataset.v=p;$('pgDebt').hidden=p!=='debt';$('pgOwe').hidden=p!=='owe';$('pgHq').hidden=p!=='swap';$('fab').hidden=ext;
   document.querySelectorAll('.tabs [data-pg]').forEach(b=>b.classList.toggle('on',b.dataset.pg===p));
   const h=p==='ledger'?'':'#'+p;if(location.hash!==h)try{history.replaceState(null,'',h||location.pathname+location.search)}catch(e){location.hash=h}
   window.scrollTo(0,0)};
@@ -727,9 +755,10 @@ render();connect();
 }
 </script>
 <script src="owe.js"></script>
+<script src="hq.js"></script>
+<script src="bk.js"></script>
 <link rel="stylesheet" href="sec.css">
 <div id="pgSec" hidden><div class="swrap"><div class="sbody"></div></div></div>
 <script src="sec.js"></script>
-<script src="bk.js"></script>
 </body>
 </html>

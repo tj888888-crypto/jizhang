@@ -1,7 +1,7 @@
 {
 const $=s=>document.querySelector(s);
-const KEYS=['jzb-v1','debtbook.merged.v1','owebook.v1','secbook.v1'];
-const NAMES={'jzb-v1':'记账','debtbook.merged.v1':'还债','owebook.v1':'欠我钱','secbook.v1':'隐藏页'};
+const KEYS=['jzb-v1','debtbook.merged.v1','owebook.v1','secbook.v1','swapbook.v1','swapbook.v1.ep'];
+const NAMES={'jzb-v1':'记账','debtbook.merged.v1':'还债','owebook.v1':'欠我钱','secbook.v1':'隐藏页','swapbook.v1':'换钱','swapbook.v1.ep':'换钱设置'};
 const pad=n=>String(n).padStart(2,'0');
 const stamp=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const msg=(t,bad)=>{const m=$('#bkMsg');m.textContent=t;m.className='bkmsg'+(bad?' bad':'')};
@@ -27,7 +27,7 @@ let pending=null;
 $('#bkFile').addEventListener('change',async e=>{
   const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());if(!d||d.app!=='jizhang'||!d.keys)throw 0;
-    pending=d;const parts=KEYS.filter(k=>d.keys[k]).map(k=>{const v=d.keys[k];const n=k==='jzb-v1'?(v.entries||[]).length:k==='debtbook.merged.v1'?Object.keys(v.loans||{}).length:k==='owebook.v1'?Object.keys(v).length:Object.keys(v.E||{}).length;return`${NAMES[k]} ${n} 条`});
+    pending=d;const parts=KEYS.filter(k=>d.keys[k]&&k!=='swapbook.v1.ep').map(k=>{const v=d.keys[k];const n=k==='jzb-v1'?(v.entries||[]).length:k==='debtbook.merged.v1'?Object.keys(v.loans||{}).length:k==='owebook.v1'?Object.keys(v).length:k==='swapbook.v1'?Object.keys(v).length:Object.keys(v.E||{}).length;return`${NAMES[k]} ${n} 条`});
     $('#bkAsk').hidden=false;$('#bkAskT').textContent=`这个备份里有：${parts.join('、')}。恢复后会替换这台手机上现在的所有数据。`;
   }catch(x){msg('这个文件不是记账本的备份',true)}
 });
