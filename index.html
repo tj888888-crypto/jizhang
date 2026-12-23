@@ -310,6 +310,27 @@ textarea.f{min-height:64px;resize:vertical}
 #dlg label.chk{margin-bottom:12px;background:var(--soft);border-radius:12px;padding:6px 12px}
 #dlg .dbtn{min-height:48px;border-radius:14px;border:1.5px solid var(--ink);background:var(--ink);color:var(--card);font-weight:700;font-size:16px}
 #dlg .dbtn.ghost{background:transparent;color:var(--ink)}
+#pgDebt .dhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:28px 0 6px}
+#pgDebt .dhead h2{margin:0}
+#pgDebt .dsum{font-size:14px;color:var(--mute);margin:0 0 10px}
+#pgDebt .dsum b{color:var(--ink);font-size:16px}#pgDebt .dsum b.late{color:var(--red)}
+#pgDebt .dmon{display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:var(--mute);padding:10px 2px 6px}
+#pgDebt .due{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto;gap:2px 12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 12px 14px;margin-bottom:8px}
+#pgDebt .due.late{border-color:var(--red);box-shadow:inset 4px 0 var(--red)}
+#pgDebt .due.soon{box-shadow:inset 4px 0 #e0a800}
+#pgDebt .due .dd{grid-row:1/3;text-align:center;line-height:1.15}
+#pgDebt .due .dd b{display:block;font-size:22px;font-weight:800}
+#pgDebt .due .dd small{font-size:12px;color:var(--mute)}
+#pgDebt .due .dn{font-weight:700;overflow-wrap:anywhere}
+#pgDebt .due .da{font-weight:800;font-size:18px;text-align:right}
+#pgDebt .due .ds{font-size:13px;color:var(--mute)}
+#pgDebt .due .ds .r{color:var(--red);font-weight:700}#pgDebt .due .ds .y{color:#b07d00;font-weight:700}
+#pgDebt .due .db{display:flex;gap:4px;justify-content:flex-end;align-items:center}
+#pgDebt .due .db .dbtn{min-height:36px;padding:0 12px;font-size:14px;border-radius:10px}
+#pgDebt .due .x{border:0;background:none;color:var(--mute);min-width:32px;min-height:36px;font-size:17px}
+#pgDebt .ldues{margin:4px 0 12px;font-size:14px}
+#pgDebt .ldues div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line)}
+#pgDebt .ldues .ok{color:var(--mute);text-decoration:line-through}
 </style>
 <div class="dwrap">
 <div class="top"><span class="sync" id="dSync">正在连接…</span><span class="sync">金额单位：人民币</span></div>
@@ -329,6 +350,10 @@ textarea.f{min-height:64px;resize:vertical}
   <button class="dbtn" id="addPay">记一笔还款</button>
   <button class="dbtn ghost" id="addLoan">新增借款</button>
 </div>
+
+<div class="dhead"><h2>待还</h2><button class="dbtn sm ghost" type="button" id="addDue">＋ 加待还</button></div>
+<p class="dsum" id="dueSum"></p>
+<div id="dues"></div>
 
 <h2>我的借款</h2>
 <div id="loans"></div>
@@ -589,7 +614,34 @@ function calc(l){
   return{rows,bal,acc,daily,last,owed:r2(Math.max(0,bal)+acc),paid:r2(paid),int:r2(int)};
 }
 
+const WKD='日一二三四五六';
+const isPaid=d=>!!(d.payId&&pays[d.payId]);
+const addMonths=(ds,n)=>{const[y,m,d]=ds.split('-').map(Number);const t=new Date(y,m-1+n,1),last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(Math.min(d,last))};
+function renderDues(){
+  const T=today(),tn=dnum(T),all=[];
+  Object.values(loans).forEach(l=>(l.dues||[]).forEach(d=>{if(!isPaid(d))all.push({...d,loanId:l.id,name:l.name})}));
+  all.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  const late=all.filter(d=>d.date<T),late$=late.reduce((a,d)=>a+(+d.amt||0),0);
+  const in30=all.filter(d=>d.date>=T&&dnum(d.date)-tn<=30).reduce((a,d)=>a+(+d.amt||0),0);
+  const mon=T.slice(0,7),thisMon=all.filter(d=>d.date.slice(0,7)===mon).reduce((a,d)=>a+(+d.amt||0),0);
+  $('#dueSum').innerHTML=all.length?`${late.length?`<b class="late num">已过期 ${late.length} 笔 ${fmt(late$)}</b> · `:''}本月还要还 <b class="num">${fmt(thisMon)}</b> · 未来 30 天 <b class="num">${fmt(in30)}</b>`:'';
+  if(!all.length){$('#dues').innerHTML='<div class="dempty">还没有待还的。<br>点「＋ 加待还」，填哪天要还多少；每月固定还的可以一次加好几期。</div>';return}
+  let cm='',h='';
+  const byMon={};all.forEach(d=>{const k=d.date<T?'late':d.date.slice(0,7);byMon[k]=(byMon[k]||0)+(+d.amt||0)});
+  for(const d of all){
+    const k=d.date<T?'late':d.date.slice(0,7);
+    if(k!==cm){cm=k;const[y,m]=k==='late'?[0,0]:k.split('-');h+=`<div class="dmon"><span>${k==='late'?'已过期':`${y} 年 ${+m} 月`}</span><span class="num">${fmt(byMon[k])}</span></div>`}
+    const gap=dnum(d.date)-tn,dt=new Date(d.date+'T00:00');
+    const st=gap<0?`<span class="r">过期 ${-gap} 天</span>`:gap===0?'<span class="r">今天要还</span>':gap<=7?`<span class="y">${gap} 天后</span>`:`${gap} 天后`;
+    h+=`<div class="due${gap<0?' late':gap<=7?' soon':''}"><div class="dd"><b>${+d.date.slice(8)}</b><small>${+d.date.slice(5,7)}月 周${WKD[dt.getDay()]}</small></div>
+      <span class="dn">${esc(d.name)}</span><span class="da num">${fmt(d.amt)}</span>
+      <span class="ds">${st}${d.n?` · 第 ${d.n} 期`:''}${d.note?' · '+esc(d.note):''}</span>
+      <span class="db"><button class="x" type="button" data-editdue="${esc(d.loanId)}|${esc(d.id)}" aria-label="修改">✎</button><button class="x" type="button" data-deldue="${esc(d.loanId)}|${esc(d.id)}" aria-label="删除">×</button><button class="dbtn" type="button" data-paydue="${esc(d.loanId)}|${esc(d.id)}">已还</button></span></div>`;
+  }
+  $('#dues').innerHTML=h;
+}
 function render(){
+  renderDues();
   const L=Object.values(loans).sort((a,b)=>a.date<b.date?-1:1);
   let tb=0,ta=0,tp=0,tpr=0,td=0,ti=0;const allRows=[];
   const html=L.map(l=>{
@@ -604,8 +656,9 @@ function render(){
       <div class="lbody">
         <div class="lmeta"><span>剩余本金 <span class="num">${fmt(c.bal)}</span></span><span>已还 <span class="num">${fmt(c.paid)}</span></span><span>已付利息 <span class="num">${fmt(c.int)}</span></span></div>
         ${l.note?`<p class="note">${esc(l.note)}</p>`:''}
+        ${(l.dues||[]).length?`<div class="ldues"><b>待还计划</b>${(l.dues||[]).slice().sort((a,b)=>a.date<b.date?-1:1).map(d=>`<div class="${isPaid(d)?'ok':''}"><span class="num">${esc(d.date)}${d.n?` · 第 ${d.n} 期`:''}</span><span class="num">${fmt(d.amt)}${isPaid(d)?' ✓':''}</span></div>`).join('')}</div>`:''}
         ${c.rows.length?`<div class="scroll"><table><thead><tr><th>日期</th><th>还款</th><th>利息</th><th>本金</th><th>剩余</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="note">这笔还没有还款记录。</p>'}
-        <div class="lfoot"><button class="dbtn sm" type="button" data-payfor="${esc(l.id)}">给这笔还款</button><button class="dbtn sm ghost" type="button" data-editloan="${esc(l.id)}">修改</button><button class="dbtn sm danger" type="button" data-delloan="${esc(l.id)}">删除</button></div>
+        <div class="lfoot"><button class="dbtn sm" type="button" data-payfor="${esc(l.id)}">给这笔还款</button><button class="dbtn sm ghost" type="button" data-duefor="${esc(l.id)}">加待还</button><button class="dbtn sm ghost" type="button" data-editloan="${esc(l.id)}">修改</button><button class="dbtn sm danger" type="button" data-delloan="${esc(l.id)}">删除</button></div>
       </div></article>`;
   }).join('');
   $('#loans').innerHTML=html||'<div class="dempty">还没有借款记录。<br>点「新增借款」，填上借了多少、利率和日期。</div>';
@@ -694,15 +747,16 @@ function loanForm(l){
     $('#rhint').textContent=(f.rateType==='day'?'例如「日息万五」填 0.05。':f.rateType==='month'?'例如「月息 1 分」填 1。':'例如年化 5% 填 5。')+(p>0&&r>0?` 每天利息约 ${fmt(p*dr({rate:r,rateType:f.rateType}))}。`:'')};
   form.oninput=hint;hint();
 }
-function payForm(loanId,P){
+function payForm(loanId,P,pre){
   const L=Object.values(loans);
   if(!L.length){loanForm();return}
   P=P||null;if(P)loanId=P.loanId;const K=P?.kind||'auto';
   const linked=P?!!P.entryId:true;
   openForm(`<h3>${P?'修改这笔还款':'记一笔还款'}</h3>
     <label>还的是哪笔<select name="loanId">${L.map(l=>`<option value="${esc(l.id)}"${l.id===loanId?' selected':''}>${esc(l.name)}</option>`).join('')}</select></label>
+    ${pre?`<p class="prev" style="margin:0 0 12px">这是 ${esc(pre.date)} 那期待还的 ${fmt(pre.amt)}，保存后这期就算还了。实际还了多少、哪天还的，可以改。</p>`:''}
     <div class="two"><label>还款日期<input type="date" name="date" value="${esc(P?.date||today())}"></label>
-    <label>一共还了多少<input name="amount" inputmode="decimal" placeholder="1000" value="${esc(P?.amount??'')}"></label></div>
+    <label>一共还了多少<input name="amount" inputmode="decimal" placeholder="1000" value="${esc(P?.amount??pre?.amt??'')}"></label></div>
     <fieldset class="kinds"><legend>这笔怎么算</legend>
       <label><input type="radio" name="kind" value="auto"${K==='auto'?' checked':''}>自动算：先抵利息，剩下还本金</label>
       <label><input type="radio" name="kind" value="manual"${K==='manual'?' checked':''}>我自己填：其中利息是多少</label>
@@ -720,7 +774,9 @@ function payForm(loanId,P){
     if(kind==='manual'){it=parseFloat(String(f.interest).replace(/,/g,''));if(!(it>=0))return'请填其中利息是多少，没有利息填 0';if(it>a)return'利息不能比还的总数还多'}
     const p={...(P||{}),id:P?.id||uid(),loanId:f.loanId,date:f.date,amount:a,kind,interest:it,note:f.note.trim(),t:P?.t||Date.now()};
     if(f.toBook)p.entryId=linkEntry(p);else{unlinkEntry(P);p.entryId=null}
-    put('pay',p);openId=f.loanId;render();
+    put('pay',p);openId=f.loanId;
+    if(pre&&loans[pre.loanId]){const l=loans[pre.loanId];put('loan',{...l,dues:(l.dues||[]).map(d=>d.id===pre.id?{...d,payId:p.id}:d)})}
+    render();
   });
   const upd=()=>{const f=Object.fromEntries(new FormData(form)),l=loans[f.loanId];if(!l)return;
     const keep=P&&pays[P.id];if(keep)delete pays[P.id];const c=calc(l);if(keep)pays[P.id]=keep;
@@ -733,10 +789,34 @@ function payForm(loanId,P){
   form.oninput=upd;upd();
 }
 
+function dueForm(loanId,D){
+  const L=Object.values(loans);if(!L.length){loanForm();return}
+  openForm(`<h3>${D?'修改待还':'加待还'}</h3>
+    <label>是哪笔借款<select name="loanId"${D?' disabled':''}>${L.map(l=>`<option value="${esc(l.id)}"${l.id===loanId?' selected':''}>${esc(l.name)}</option>`).join('')}</select></label>
+    <div class="two"><label>${D?'哪天要还':'第一期哪天还'}<input type="date" name="date" value="${esc(D?.date||today())}"></label>
+    <label>要还多少<input name="amt" inputmode="decimal" placeholder="1000" value="${esc(D?.amt??'')}"></label></div>
+    ${D?'':`<label>一共几期<input name="cnt" inputmode="numeric" value="1" placeholder="1"></label><p class="note" id="dueHint" style="margin:-4px 0 12px"></p>`}
+    <label>备注<input name="note" maxlength="60" placeholder="可不填" value="${esc(D?.note||'')}"></label>`,
+  f=>{const l=loans[D?loanId:f.loanId];if(!l)return'请选一笔借款';
+    const a=parseFloat(String(f.amt).replace(/[,，]/g,''));if(!(a>0))return'金额要填大于 0 的数字';if(!f.date)return'请选日期';
+    if(D){put('loan',{...l,dues:(l.dues||[]).map(d=>d.id===D.id?{...d,date:f.date,amt:a,note:f.note.trim()}:d)});return}
+    const n=Math.round(+f.cnt||1);if(!(n>=1&&n<=120))return'期数填 1 到 120';
+    const add=Array.from({length:n},(_,i)=>({id:uid()+i,date:addMonths(f.date,i),amt:a,note:f.note.trim(),...(n>1?{n:i+1}:{})}));
+    put('loan',{...l,dues:[...(l.dues||[]),...add]});
+  });
+  if(!D){const hint=()=>{const f=Object.fromEntries(new FormData(form)),n=Math.round(+f.cnt||1),a=parseFloat(String(f.amt).replace(/[,，]/g,''))||0;
+    $('#dueHint').textContent=n>1&&f.date?`每月 ${+f.date.slice(8)} 号还一次，从 ${f.date} 到 ${addMonths(f.date,n-1)}，共 ${n} 期${a?`，合计 ${fmt(a*n)}`:''}。遇到没有这一天的月份，就算在月底。`:'只加这一笔。每月固定还的，期数填几就自动加几个月。'};form.oninput=hint;hint()}
+}
 let armed=null;
 $('#pgDebt').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
   if(b.id==='addLoan')loanForm();
+  else if(b.id==='addDue')dueForm(openId);
+  else if(ds.duefor)dueForm(ds.duefor);
+  else if(ds.paydue||ds.editdue){const[lid,did]=(ds.paydue||ds.editdue).split('|'),l=loans[lid],d=l&&(l.dues||[]).find(x=>x.id===did);if(!d)return;
+    if(ds.paydue)payForm(lid,null,{...d,loanId:lid});else dueForm(lid,d)}
+  else if(ds.deldue){const key='d'+ds.deldue;if(armed!==key){armed=key;b.textContent='确认?';setTimeout(()=>{if(armed===key){armed=null;render()}},3000);return}
+    armed=null;const[lid,did]=ds.deldue.split('|'),l=loans[lid];if(l)put('loan',{...l,dues:(l.dues||[]).filter(x=>x.id!==did)})}
   else if(b.id==='addPay')payForm(openId);
   else if(ds.toggle){openId=openId===ds.toggle?null:ds.toggle;render()}
   else if(ds.payfor)payForm(ds.payfor);
