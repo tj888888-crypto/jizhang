@@ -1,5 +1,5 @@
 // 版本号：每次更新页面时改这里，手机就会下载新版本
-const VERSION='2026-12-24-1';
+const VERSION='2026-12-24-2';
 const CACHE='jizhang-'+VERSION;
 const FILES=['./','./index.html','./owe.css','./owe.js','./sec.css','./sec.js','./hq.css','./hq.js','./bk.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))))});
