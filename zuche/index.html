@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="租车看板">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1240e0">
+<title>租车看板</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 安静、精确的车队台账，一眼看清每辆车
+   IDEA: 工程数据表——每辆车是一张规格卡，状态像仪表指示灯
+   PICTURE: 车辆照片卡片网格本身就是画面
+   COLOUR and TYPE: 钴蓝标题条、白底黑字、四色状态灯；数字用 Space Grotesk
+   LAYOUT: 标题条 → 四个指标 → 筛选 → 卡片网格；600px 以下单列 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f8,#0b0d14);--card:light-dark(#fff,#121728);--ink:light-dark(#0b0e17,#eef1fa);--mute:light-dark(#5b6275,#9aa3ba);--line:light-dark(#e1e5ef,#242b42);--zone:light-dark(#eef2ff,#171e35);--blue:light-dark(#2a56d6,#7a95ff);--strip:light-dark(#18264a,#0f1530);--ok:#12a150;--busy:#e5484d;--due:#f5a524;--off:#8b8d98}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;overflow-x:clip}
+body.lock{overflow:hidden}
+.num{font-family:"Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:15px;white-space:nowrap}
+.btn:hover{border-color:var(--blue)}.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.chip:focus-visible,.ph:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 45%,transparent);outline-offset:2px}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}.btn.dng{color:var(--busy)}.btn.dng.solid{background:var(--busy);border-color:var(--busy);color:#fff}.btn.ghost{background:transparent}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--strip);color:#fff;padding:22px 0 20px}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
+.brand{display:flex;flex-direction:column;margin-right:auto}
+.brand h1{margin:0;font:700 clamp(26px,4vw,34px)/1.05 "Space Grotesk","PingFang SC","Microsoft YaHei",sans-serif}
+.brand span{font-size:14px;opacity:.8;margin-top:4px}
+.tabs{display:flex;gap:4px;background:rgba(255,255,255,.12);padding:4px;border-radius:12px}
+.tabs a{color:#fff;text-decoration:none;padding:9px 16px;border-radius:9px;font-weight:600;font-size:15px;min-height:40px;display:flex;align-items:center}
+.tabs a[aria-current=page]{background:#fff;color:#18264a;box-shadow:0 2px 8px rgba(0,0,0,.15)}.tabs a:not([aria-current=page]):hover{background:rgba(255,255,255,.14)}
+.tabs a{transition:background .15s}
+@media(max-width:980px){.tabs{order:3;width:100%}.tabs a{flex:1 0 auto;justify-content:center}}
+.tabs em{font-style:normal;font:600 12px/18px "Space Grotesk",sans-serif;background:#fff;color:#18264a;border-radius:9px;padding:0 6px;margin-left:6px}.tabs em:empty{display:none}
+.tabs a[aria-current=page] em{background:#18264a;color:#fff}
+.top .add{background:#fff;color:#18264a;border-color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15)}.top .add:hover{background:#eef2ff}
+@media(max-width:600px){.top .add{min-height:40px;padding:0 14px;font-size:14px}}
+.mode{font-size:13px;color:var(--mute);padding:10px 0 0}
+.mode b{font-weight:600}.mode.warn{color:var(--busy)}
+@media(max-width:600px){.top{padding:16px 0}.tabs{order:3;width:100%}.tabs{overflow-x:auto;scrollbar-width:none;gap:2px}.tabs a{flex:1 0 auto;justify-content:center;padding:8px 5px;font-size:13px;white-space:nowrap}.tabs em{margin-left:3px}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><h1>租车看板</h1><span id="today"></span></div>
+    <nav class="tabs" aria-label="页面">
+      <a href="#board" data-tab="board">车辆看板</a>
+      <a href="#avail" data-tab="avail">空车查询</a>
+      <a href="#book" data-tab="book">预约订单<em id="bkc"></em></a>
+      <a href="#orders" data-tab="orders">出租订单</a>
+      <a href="#income" data-tab="income">收入统计</a>
+      <a href="#data" data-tab="data">数据备份</a>
+    </nav>
+    <button class="btn add" data-act="addcar">＋ 添加车辆</button>
+  </div>
+</header>
+<div class="wrap"><div class="mode" id="mode">正在连接数据…</div></div>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 18px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.tile span{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mute)}
+.tile small{display:block;font-size:12px;color:var(--mute);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tile.hl small{color:inherit;opacity:.7}.tile b em{font-style:normal;font-size:15px;font-weight:500;color:var(--mute);margin-left:4px}
+.todo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-4px 0 14px}.todo[hidden]{display:none}.todo>span{font-size:13px;color:var(--mute);font-weight:600;margin-right:2px}
+.todo button{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border-radius:999px;border:0;cursor:pointer;font-size:14px;font-weight:600}
+.todo .owe{background:color-mix(in srgb,var(--busy) 14%,var(--card));color:var(--busy)}.todo .dep,.todo .due{background:color-mix(in srgb,var(--due) 24%,var(--card));color:light-dark(#7a4d00,#ffd27a)}.todo .bkg{background:color-mix(in srgb,var(--blue) 12%,var(--card));color:var(--blue)}
+.acts2{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;margin-top:auto}.acts2 .btn{padding:0 14px}
+.menu{display:grid;gap:8px}.menu .btn{justify-content:flex-start;min-height:52px;font-size:16px;padding:0 16px}.menu .btn small{margin-left:auto;color:var(--mute);font-weight:500;font-size:13px}
+details.more{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;padding:0 14px}details.more>summary{cursor:pointer;min-height:46px;display:flex;align-items:center;font-size:14px;font-weight:600;color:var(--blue);list-style:none}details.more>summary::-webkit-details-marker{display:none}details.more>summary::before{content:"＋";margin-right:8px}details.more[open]>summary::before{content:"－"}details.more>.fg{padding:0 0 14px}
+.ledger{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 18px}.ledger .tile b{font-size:clamp(22px,2.6vw,28px)}.ledger .tile b .op{display:inline;color:var(--mute);font-weight:500;margin-right:4px;font-size:inherit}
+@media(max-width:600px){.ph{aspect-ratio:16/8}.ph svg{width:40%}}
+@media(max-width:760px){.ledger{grid-template-columns:1fr 1fr}}
+.tile b{display:block;font:600 clamp(24px,3vw,32px)/1.15 "Space Grotesk",sans-serif;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.hl{background:var(--ink);color:var(--bg);border-color:var(--ink)}.tile.hl span{color:inherit;opacity:.75}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--c,var(--off))}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:14px;font-weight:600}
+.chip i{font-style:normal;color:var(--mute);font-weight:500}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.chip[aria-pressed=true] i{color:inherit;opacity:.7}
+@media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile.todo-t{grid-column:span 2}.tile.todo-t .todo{margin:8px 0 0}.tile.todo-t .todo small{font-size:14px}
+</style>
+<main id="v-board" class="wrap">
+  <section class="stats" id="stats"></section>
+  <section class="expbar" id="expbar"></section>
+  <div class="todo" id="todo" hidden></div>
+  <div class="btool"><div class="filters" id="filters" role="group" aria-label="按状态筛选" style="margin:0"></div><div class="bsearch"><input id="bq" type="search" placeholder="搜索车名、客户…" aria-label="搜索车辆"><div class="seg" role="group" aria-label="显示方式"><button data-act="bview" data-v="card">卡片</button><button data-act="bview" data-v="list">列表</button></div></div></div>
+  <div class="jump" id="jump"></div>
+
+<style>
+.linkbtn{border:0;background:none;padding:0;color:var(--busy);font-weight:600;font-size:13px;cursor:pointer;text-decoration:underline}
+.duebar{display:flex;align-items:center;gap:10px;width:100%;border:0;cursor:pointer;background:color-mix(in srgb,var(--busy) 12%,var(--card));color:var(--busy);border-radius:12px;padding:12px 16px;margin:-4px 0 14px;font-size:15px;font-weight:600;text-align:left}.duebar[hidden]{display:none}.duebar b{font:700 18px "Space Grotesk",sans-serif}.duebar span{margin-left:auto;font-size:14px}
+.bk.owe{background:color-mix(in srgb,var(--busy) 13%,transparent);color:var(--busy)}
+.btool{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.bsearch{display:flex;gap:8px;align-items:center;flex:1;justify-content:flex-end;min-width:260px}
+.bsearch input{flex:1;max-width:320px;min-height:40px;font-size:16px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px;flex:none}
+.seg button{border:0;background:none;min-height:34px;padding:0 12px;border-radius:7px;font-weight:600;font-size:14px;cursor:pointer;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.jump{display:flex;gap:6px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:thin}
+.jump button{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.jump button i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.car.flash{box-shadow:0 0 0 3px var(--blue);transition:box-shadow .3s}
+.glist{display:flex;flex-direction:column;gap:8px;padding-bottom:48px}
+.lr{display:grid;grid-template-columns:86px minmax(120px,1.3fr) minmax(90px,.8fr) minmax(90px,.8fr) minmax(150px,1.5fr) 250px;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:12px;padding:8px 12px 8px 8px}
+.lr .lt{width:86px;aspect-ratio:16/10;border-radius:8px;overflow:hidden;background:var(--zone);border:0;padding:0;cursor:pointer;color:var(--mute);display:flex;align-items:center;justify-content:center}
+.lr .lt img{width:100%;height:100%;object-fit:cover}.lr .lt svg{width:80%}
+.lr .ln b{display:block;font-size:17px;font-weight:700;color:var(--nc,var(--ink));letter-spacing:.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr .lv span{display:block;font-size:12px;color:var(--mute)}.lr .lv b{font-weight:600;font-size:15px}
+.lr .lc{font-size:14px;line-height:1.4}.lr .lc em{font-style:normal;font-size:12px;font-weight:600;color:var(--c)}
+.lr .la{display:flex;gap:6px;justify-content:flex-end}.lr .la .btn{min-height:38px;padding:0 12px;font-size:14px}
+@media(max-width:820px){.lr{grid-template-columns:72px minmax(0,1fr) auto;gap:6px 12px}.lr .lt{width:72px;grid-row:span 2}.lr .lv,.lr .lc{grid-column:2/4}.lr .lv{display:none}.lr .lv.inc{display:block;grid-column:3;grid-row:1;text-align:right}.lr .la{grid-column:1/-1}.lr .la .btn{flex:1}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;padding-bottom:48px}
+.car{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;transition:box-shadow .2s,transform .2s}
+.car:hover{box-shadow:0 10px 30px -14px rgba(10,20,60,.35);transform:translateY(-2px)}
+.ph{position:relative;display:block;width:100%;aspect-ratio:16/10;border:0;padding:0;background:var(--zone);cursor:pointer;color:var(--mute);overflow:hidden}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph svg{width:52%;height:100%;opacity:.55}
+.s-off .ph img{filter:grayscale(.75)}
+.badge{position:absolute;left:12px;top:12px;display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 9px;border-radius:999px;background:var(--c);color:#fff;font-size:13px;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.badge i{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.9}
+.s-ok{--c:var(--ok)}.s-busy{--c:var(--busy)}.s-due{--c:var(--due)}.s-off{--c:var(--off)}
+.s-due .badge{color:#2a1c00}
+.cb{padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px;flex:1}
+.ct{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ct h3{margin:0;font-size:18px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plate{flex:none;border:1.5px solid var(--ink);border-radius:6px;padding:1px 8px;font:600 14px/1.4 "Space Grotesk","PingFang SC",sans-serif;letter-spacing:.03em;white-space:nowrap}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0}
+.kv div{background:var(--zone);border-radius:10px;padding:8px 12px}
+.kv dt{font-size:13px;color:var(--mute)}.kv dd{margin:0;font-size:18px;font-weight:600}
+.kv dd.big{color:var(--blue);font-size:20px}
+.rent{display:grid;gap:4px;font-size:14px;border-top:1px dashed var(--line);padding-top:10px}
+.rent div{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.rent span{color:var(--mute)}.rent b{font-weight:600;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rent em{font-style:normal;font-size:12px;font-weight:600;color:var(--c);margin-left:6px;white-space:nowrap}
+.editrent{min-height:36px;font-size:13px;margin-top:6px;width:100%;background:transparent}
+.rent.idle{color:var(--mute);display:block;min-height:24px}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:auto}.acts .btn{padding:0 4px;font-size:14px}
+.bk.svc{background:color-mix(in srgb,var(--due) 22%,transparent);color:light-dark(#7a4d00,#ffd27a)}.acts .main{grid-column:1/-1}
+.bk{display:flex;align-items:center;gap:8px;font-size:13px;background:color-mix(in srgb,var(--blue) 10%,transparent);color:var(--blue);border-radius:8px;padding:6px 10px;font-weight:600;cursor:pointer;border:0;width:100%;text-align:left}
+.bk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bk b{margin-left:auto;font-weight:600;white-space:nowrap}
+.tag{position:absolute;right:12px;top:12px;padding:5px 10px;border-radius:999px;background:var(--blue);color:#fff;font-size:12px;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.empty{grid-column:1/-1;text-align:center;padding:56px 20px;background:var(--card);border:1px dashed var(--line);border-radius:16px;color:var(--mute)}
+.empty svg{width:140px;color:var(--blue);opacity:.7}
+.empty h3{color:var(--ink);margin:8px 0 6px;font-size:20px}
+</style>
+  <section class="grid" id="grid"></section>
+</main>
+
+<style>
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-bottom:16px}
+.panel h2{margin:0 0 4px;font-size:20px}.panel p.sub{margin:0 0 14px;color:var(--mute);font-size:14px}
+.mnav{display:flex;align-items:center;gap:10px;margin:18px 0 14px;flex-wrap:wrap}
+.mnav h2{margin:0 auto 0 0;font-size:clamp(22px,3vw,28px)}
+.mnav .btn{min-width:44px;padding:0 12px}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:minmax(90px,200px) minmax(0,1fr) auto;align-items:center;gap:12px;cursor:pointer;border:0;background:none;padding:4px 0;text-align:left;width:100%}
+.bar .bl{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar .bl small{color:var(--mute);font-weight:500;margin-left:6px}
+.bar .bt{height:14px;background:var(--zone);border-radius:7px;overflow:hidden}
+.bar .bt i{display:block;height:100%;background:var(--blue);border-radius:7px;min-width:2px;transition:width .5s}
+.bar .bv{font-weight:600;min-width:84px;text-align:right}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.r,th.r{text-align:right}
+tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--zone)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+@media(max-width:600px){.mnav h2{flex-basis:100%}.bar{grid-template-columns:minmax(0,1fr) auto}.bar .bt{grid-column:1/-1;grid-row:2}
+table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td.r{text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+</style>
+<main id="v-income" class="wrap" hidden>
+  <div class="mnav"><h2 id="mtitle"></h2><label class="msel"><span>选择月份</span><select id="msel"></select></label><button class="btn" data-act="mprev" aria-label="上个月">‹</button><button class="btn" data-act="mnow">本月</button><button class="btn" data-act="mnext" aria-label="下个月">›</button></div>
+  <section class="ledger" id="istats"></section>
+  <section class="panel"><h2>每辆车当月收入</h2><p class="sub">点击车辆查看出租历史</p><div class="bars" id="bars"></div></section>
+  <section class="panel"><h2>车辆明细</h2><p class="sub">跨月的出租按天数分摊到各个月（正在出租的也计入）；未还车的按本次应收计算，还车后按实收租金＋其他费用计算</p><div id="itable"></div></section>
+  <section class="panel"><div class="mthead" style="margin:0 0 4px;padding:0;border:0"><h2 style="margin:0">其他支出</h2><button class="btn pri" data-act="addexp">＋ 记一笔支出</button></div><p class="sub">加油、洗车、送车打车等跟租车有关的花销；埃及镑会按汇率换算成人民币</p><div class="mtt" id="extiles"></div><div class="quick" id="excats" style="margin:-4px 0 12px"></div><div id="exlist"></div></section>
+  <section class="panel"><h2>保养支出汇总</h2><p class="sub" id="mtsub"></p><div class="mtt" id="mttiles"></div><div id="mtlist"></div></section>
+</main>
+
+<style>
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:18px;padding-bottom:48px}
+.dgrid .panel{margin:0;display:flex;flex-direction:column;gap:10px}
+.dgrid .panel .btn{align-self:flex-start}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--mute);font-size:14px;margin:0}
+</style>
+<style>
+.bhead{display:flex;align-items:center;gap:12px;margin:18px 0 14px;flex-wrap:wrap}
+.bhead h2{margin:0 auto 0 0;font-size:clamp(22px,3vw,28px)}
+.when{font-size:12px;font-weight:600;color:var(--mute);display:block}
+.when.hot{color:#b7791f}.when.late{color:var(--busy)}
+.bst{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap;--c:var(--blue)}
+.bst::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.bst.converted{--c:var(--ok)}.bst.cancelled{--c:var(--off)}
+tr.dim td{opacity:.6}
+td:first-child b{white-space:nowrap}
+</style>
+<style>
+.qrow{display:grid;grid-template-columns:1fr 1fr auto;gap:12px 14px;align-items:start}.qinfo{padding-top:30px}
+.qinfo{font-size:15px;color:var(--mute);padding-bottom:10px;white-space:nowrap}.qinfo b{color:var(--ink);font:600 20px "Space Grotesk",sans-serif}
+.quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.quick .chip{min-height:36px}
+.ahead{font-size:17px;margin:18px 0 10px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px}.ahead .btn{margin-left:auto;align-self:center;min-height:38px;font-size:14px;padding:0 14px}.ahead b{font:700 30px "Space Grotesk",sans-serif;color:var(--ok);margin-right:4px}.ahead span{color:var(--mute);font-size:15px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px;margin-bottom:8px}
+.ac{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:14px;padding:12px}
+.ac.no{border-left-color:var(--busy);opacity:.85}.ac.skip{border-left-color:var(--off)}.ac.skip .at,.ac.skip .ab>b{opacity:.5}.ac.no.off{border-left-color:var(--off)}
+.ac .at{width:92px;aspect-ratio:16/10;border-radius:9px;overflow:hidden;background:var(--zone);flex:none;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.ac .at img{width:100%;height:100%;object-fit:cover}.ac .at svg{width:80%}
+.ac .ab{flex:1;display:flex;flex-direction:column;gap:3px;font-size:14px}.ac .ab>b{font-size:16px}
+.ac .why{color:var(--mute);font-size:13px}.ac .why.hand{color:#b7791f}
+.ac .row{margin-top:6px}.ac .row .btn{min-height:36px;font-size:13px;padding:0 12px}
+h3.sub2{font-size:16px;margin:20px 0 10px;color:var(--mute)}
+.tlw{overflow-x:auto;padding-bottom:6px}
+table.tl{border-collapse:separate;border-spacing:3px;font-size:12px;width:auto}
+table.tl th,table.tl td{padding:0;border:0;text-align:center}
+table.tl thead th{color:var(--mute);font-weight:500;min-width:28px;line-height:1.25;padding-bottom:4px}
+table.tl thead th.we{color:var(--busy)}table.tl thead th.td{color:var(--blue);font-weight:700}
+table.tl th.nm{position:sticky;left:0;background:var(--card);text-align:left;font-size:14px;font-weight:600;color:var(--ink);padding-right:10px;min-width:110px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;z-index:1}
+table.tl td i{display:block;width:28px;height:26px;border-radius:5px;background:var(--zone)}
+table.tl td.r i{background:var(--busy)}table.tl td.b i{background:var(--blue)}table.tl td.g i{background:var(--off)}
+table.tl td.q i{box-shadow:inset 0 0 0 2px var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin-bottom:10px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
+@media(max-width:600px){.qrow{grid-template-columns:1fr 1fr}.qinfo{grid-column:1/-1;padding:0}}
+</style>
+<main id="v-avail" class="wrap" hidden>
+  <div class="bhead"><h2>空车查询</h2><span class="muted">客人问某个日期有没有车，在这里查</span></div>
+  <section class="panel" style="margin:0">
+    <div class="qrow"><div class="f"><span>客人取车日期</span><input type="date" id="a_s"><label class="pmchk"><input type="checkbox" id="a_spm">下午取车</label></div><div class="f"><span>客人还车日期</span><input type="date" id="a_e"><label class="pmchk"><input type="checkbox" id="a_epm">下午还车（多占 1 天）</label></div><div class="qinfo" id="a_info"></div></div>
+    <div class="quick" id="a_quick"></div>
+  </section>
+  <section id="a_res"></section>
+  <section class="panel" style="margin-top:16px"><h2>用车日历</h2>
+    <div class="legend"><span><i style="background:var(--busy)"></i>出租中</span><span><i style="background:var(--blue)"></i>已预约</span><span><i style="background:var(--off)"></i>维修/暂停</span><span><i style="background:var(--zone);box-shadow:inset 0 0 0 2px var(--ink)"></i>你查询的日期</span></div>
+    <div class="tlw" id="a_tl"></div><p class="muted" style="margin-top:8px">每一格代表一晚：还车当天就可以再租出去。点车名查看记录。</p></section>
+</main>
+
+<main id="v-orders" class="wrap" hidden style="padding-bottom:32px">
+  <div class="mnav"><h2>出租订单</h2><label class="msel"><span>月份</span><select id="omsel"></select></label></div>
+  <section class="panel"><p class="sub" style="margin-top:-4px">点一行可查看、修改这笔订单</p>
+    <div class="ofil"><div class="filters" id="ochips" style="margin:0"></div><input id="oq" type="search" placeholder="搜索客户、电话或车辆" aria-label="搜索订单"></div>
+    <div class="mtt" id="otiles" style="grid-template-columns:repeat(5,minmax(0,1fr))"></div><div id="olist"></div></section>
+</main>
+
+<main id="v-book" class="wrap" hidden>
+  <div class="bhead" id="bookings"><h2>预约订单</h2><button class="btn pri" data-act="addbk">＋ 新建预约</button></div>
+  <div class="filters" id="bfilters" role="group" aria-label="按预约状态筛选"></div>
+  <section class="ledger" id="btiles" style="margin:0 0 14px"></section>
+    <section class="panel" id="blist" style="margin-bottom:48px"></section>
+</main>
+
+<main id="v-data" class="wrap" hidden><div class="dgrid" id="dgrid"></div></main>
+
+<style>
+.ov,.cf{position:fixed;inset:0;background:rgba(5,8,20,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
+.cf{z-index:30}.ov[hidden],.cf[hidden]{display:none}
+.md{background:var(--card);color:var(--ink);width:100%;max-width:580px;max-height:92vh;display:flex;flex-direction:column;border-radius:18px;box-shadow:0 30px 80px -20px rgba(0,0,0,.5);animation:pop .18s ease-out}
+.md.wide{max-width:980px}.md.sm{max-width:400px;padding:22px}.md.sm p{margin:0 0 18px;font-size:16px;white-space:pre-line}
+@keyframes pop{from{transform:translateY(12px);opacity:0}}
+.mh{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.mh h2{margin:0;font-size:19px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.x{width:44px;height:44px;border:0;background:var(--zone);border-radius:10px;font-size:22px;cursor:pointer;flex:none}
+.mb{padding:18px 20px;overflow-y:auto}
+.mf{display:flex;gap:10px;padding:14px 20px;border-top:1px solid var(--line);flex-wrap:wrap}.md.sm .mf{border:0;padding:0;justify-content:flex-end}
+.sp{flex:1}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
+.f{display:flex;flex-direction:column;gap:5px}.f.full{grid-column:1/-1}
+.f span{font-size:13px;color:var(--mute);font-weight:500}
+.f input,.f select,.f textarea{min-height:44px;font-size:16px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:100%}
+.f input:disabled{opacity:.7}
+.f textarea{resize:vertical}
+.f small{font-size:12px;color:var(--mute)}.f small.warn{color:#b7791f}
+.sec{grid-column:1/-1;font-weight:700;font-size:15px;margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
+.warnbox{background:color-mix(in srgb,var(--due) 20%,transparent)!important;color:light-dark(#7a4d00,#ffd27a)!important}
+.psum{grid-column:1/-1;background:var(--zone);border-radius:12px;padding:10px 14px;display:grid;gap:4px;font-size:14px}
+.pl{display:flex;justify-content:space-between;gap:10px;color:var(--mute)}.pl b{color:var(--ink);font-weight:600}
+.pl.tt{border-top:1px solid var(--line);padding-top:6px;margin-top:2px;font-size:16px;color:var(--ink);font-weight:600}.pl.tt b{color:var(--blue);font-size:20px}
+.mtt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}.mtt div{background:var(--zone);border-radius:12px;padding:10px 14px}.mtt span{display:block;font-size:13px;color:var(--mute)}.mtt b{font:600 22px/1.3 "Space Grotesk",sans-serif}
+@media(max-width:600px){.mtt{grid-template-columns:1fr 1fr}.mtt div:first-child{grid-column:1/-1}}
+.ofil{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}.ofil input{flex:1;min-width:200px;min-height:40px;font-size:16px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+@media(max-width:900px){#otiles{grid-template-columns:repeat(3,minmax(0,1fr))!important}}@media(max-width:600px){#otiles{grid-template-columns:1fr 1fr!important}}
+.msel{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}.msel select{min-height:44px;font-size:16px;font-weight:600;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+@media(max-width:600px){.msel{flex:1}.msel span{display:none}.msel select{width:100%}}
+.mthead{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:24px 0 10px;padding-top:16px;border-top:1px solid var(--line)}.mthead h3{margin:0;font-size:16px}.mthead .btn{margin-left:auto;min-height:36px;font-size:13px}
+.tsel{align-self:flex-start}.tsel button{min-height:40px;padding:0 18px;font-size:15px}
+.chx{grid-column:1/-1;background:var(--zone);border-radius:12px;padding:12px}.chx[hidden]{display:none}
+.ttag{display:inline-block;font-size:11px;font-weight:700;line-height:18px;padding:0 7px;border-radius:5px;background:#7c3aed;color:#fff!important;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.pmchk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-top:4px;cursor:pointer;min-height:32px}.pmchk input{width:18px;height:18px;accent-color:var(--blue);flex:none}
+.depbox{margin-top:16px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px}.depbox .fg[hidden]{display:none}
+.bk.dep{background:color-mix(in srgb,var(--due) 22%,transparent);color:light-dark(#7a4d00,#ffd27a)}
+.duebar.dep{background:color-mix(in srgb,var(--due) 20%,var(--card));color:light-dark(#7a4d00,#ffd27a)}
+.f[hidden]{display:none}
+.xrows{display:grid;gap:8px}.xrow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.9fr) 40px;gap:8px;align-items:center}
+.xrow select,.xrow input{min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:100%}.xrow .x{width:40px;height:40px;font-size:18px}
+.fg>.quick.full{grid-column:1/-1}
+.info .num{white-space:normal}
+.lr.s-ok{--nc:light-dark(#0f8a45,#4ade80)}.lr.s-busy{--nc:light-dark(#d1343a,#ff7b80)}.lr.s-due{--nc:light-dark(#b26a00,#ffc24d)}.lr.s-off{--nc:light-dark(#6b6f78,#a1a5ad)}
+.expbar{display:flex;align-items:center;gap:14px 18px;flex-wrap:wrap;background:linear-gradient(135deg,light-dark(#fff4e6,#2a1d0c),light-dark(#ffe8cc,#33220a));border:1px solid light-dark(#ffd8a8,#5a3a10);border-radius:16px;padding:14px 16px;margin:-4px 0 16px}
+.expbar .eb-main{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 22px 0 16px;border:0;border-radius:12px;background:#e8590c;color:#fff;font-size:17px;font-weight:700;cursor:pointer;box-shadow:0 6px 16px -8px rgba(232,89,12,.7);flex:none}
+.expbar .eb-main i{font-style:normal;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1}
+.expbar .eb-main:hover{background:#d9480f}
+.expbar .eb-info{display:flex;flex-direction:column;gap:2px;font-size:13px;color:light-dark(#8a4a12,#ffc98a);margin-right:auto}
+.expbar .eb-info b{font:700 20px "Space Grotesk",sans-serif;color:light-dark(#c2410c,#ffb366)}
+.expbar .eb-cats{display:flex;flex-wrap:wrap;gap:6px}
+.expbar .eb-cats button{min-height:38px;padding:0 14px;border-radius:999px;border:1px solid light-dark(#ffc078,#7a4a14);background:light-dark(#fff,#3a2508);color:light-dark(#c2410c,#ffc98a);font-size:14px;font-weight:600;cursor:pointer}
+.expbar .eb-cats button:hover{background:#e8590c;color:#fff;border-color:#e8590c}
+@media(max-width:600px){.expbar .eb-main{flex:1 1 100%;justify-content:center}.expbar .eb-info{flex:1 1 100%;flex-direction:row;align-items:baseline;gap:8px}}
+.chx>.full{grid-column:1/-1}
+.bk.soon{background:color-mix(in srgb,#e8590c 16%,transparent);color:light-dark(#c2410c,#ffb366)}
+.err{background:color-mix(in srgb,var(--busy) 12%,transparent);color:var(--busy);border-radius:10px;padding:10px 14px;margin-top:14px;font-weight:600;font-size:14px}
+.phbox{display:flex;gap:16px;align-items:center;margin-bottom:16px}
+.pv{width:150px;aspect-ratio:16/10;border-radius:12px;background:var(--zone);overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.pv img{width:100%;height:100%;object-fit:cover}.pv svg{width:70%}.pv.busy{opacity:.4}
+.phb{display:flex;flex-direction:column;gap:8px;align-items:flex-start}.phb small{color:var(--mute);font-size:12px}
+.calc .owe{background:var(--busy);color:#fff}.calc .owe span{color:inherit;opacity:.85}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:16px}
+.calc div{background:var(--zone);border-radius:12px;padding:10px 12px}
+.calc span{font-size:13px;color:var(--mute);display:block}.calc b{font:600 22px/1.2 "Space Grotesk",sans-serif}
+.calc .tot{background:var(--blue);color:#fff}.calc .tot span{color:inherit;opacity:.8}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 16px;background:var(--zone);border-radius:12px;padding:12px 14px;margin-bottom:16px;font-size:14px}
+.info span{color:var(--mute);display:block;font-size:12px}.info b{font-weight:600}
+.hhead{display:flex;gap:14px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.hhead .pv{width:120px}
+.tact{display:flex;gap:6px;justify-content:flex-end}.tact .btn{min-height:36px;padding:0 10px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;font-size:15px;z-index:40;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100vw - 32px)}
+.toast.bad{background:var(--busy);color:#fff}
+@media(max-width:600px){.ov{align-items:flex-end;padding:0}.ov .md{border-radius:18px 18px 0 0;max-height:94vh}.fg{grid-template-columns:1fr}.calc b{font-size:18px}.pv{width:110px}.mf .btn{flex:1}.mf .sp{display:none}.hhead .pv{display:none}.info{grid-template-columns:repeat(2,minmax(0,1fr))}.stack .tact{justify-content:flex-start}}
+</style>
+<div class="ov" id="ov" hidden></div>
+<div class="cf" id="cf" hidden></div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const fmtD=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const okDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s);
+const pd=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const today=()=>fmtD(new Date());
+const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return fmtD(d)};
+const diff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const curYM=()=>today().slice(0,7);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const N=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
+const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
+const ymLabel=ym=>{const [y,m]=ym.split('-');return y+'年'+Number(m)+'月'};
+const safePhoto=p=>typeof p==='string'&&p.startsWith('data:image/')?p:'';
+const CAR='<svg viewBox="0 0 160 80" aria-hidden="true"><path d="M16 56h128c4 0 6-3 6-6v-9c0-5-3-8-8-9l-24-4-17-13c-3-2-7-3-11-3H58c-4 0-8 1-11 4L35 28l-14 3c-5 1-8 5-8 10v9c0 4 1 6 3 6z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M52 27l9-9h22l14 9z" fill="currentColor" opacity=".25"/><circle cx="46" cy="57" r="10" fill="var(--zone)" stroke="currentColor" stroke-width="3"/><circle cx="116" cy="57" r="10" fill="var(--zone)" stroke="currentColor" stroke-width="3"/></svg>';
+
+const S={cars:new Map(),rentals:new Map(),bookings:new Map(),maint:new Map(),expenses:new Map(),settings:{currency:'¥',lastBackup:0},mode:'loading',db:null,dl:null,ready:false,hist:null,note:''};
+let bView='card',bQ='',prefRef=null,prefSaved='',aEx=new Set();
+try{const x=JSON.parse(localStorage.getItem('rb_avex')||'[]');if(Array.isArray(x))aEx=new Set(x.map(String))}catch(e){}
+try{bView=localStorage.getItem('rb_view')==='list'?'list':'card'}catch(e){}
+function applyPrefs(p){if(!p)return;if(p.view==='list'||p.view==='card')bView=p.view;if(typeof p.filter==='string'&&/^(all|ok|rent|due|charter|off)$/.test(p.filter))filter=p.filter;if(Array.isArray(p.avex))aEx=new Set(p.avex.map(String));prefSaved=JSON.stringify({view:bView,filter,avex:[...aEx]});try{localStorage.setItem('rb_avex',JSON.stringify([...aEx]))}catch(e){}try{localStorage.setItem('rb_view',bView);localStorage.setItem('rb_filter',filter)}catch(e){}}
+async function savePrefs(){const p={view:bView,filter,avex:[...aEx]},j=JSON.stringify(p);try{localStorage.setItem('rb_avex',JSON.stringify(p.avex));localStorage.setItem('rb_view',bView);localStorage.setItem('rb_filter',filter)}catch(e){}
+ if(j===prefSaved)return;prefSaved=j;
+ try{if(prefRef)await prefRef.set(p);else if(S.mode==='local'&&LS.db)await LS.put('prefs',p)}catch(e){console.warn('prefs',e)}}
+let aPm=false,aSpm=false,aS=today(),aE=addDays(today(),1),oScope='month',oStat='all',oQ='',oType='all';
+let view='board',filter='all',bfilter='pending',month=curYM(),tmpPhoto='';
+try{const f=localStorage.getItem('rb_filter');if(f&&/^(all|ok|rent|due|charter|off)$/.test(f))filter=f}catch(e){}
+
+/* ---------- 计算 ---------- */
+const cars=()=>[...S.cars.values()];
+const rentals=()=>[...S.rentals.values()];
+const rentalsOf=cid=>rentals().filter(r=>r.carId===cid);
+const bookings=()=>[...S.bookings.values()];
+const maints=()=>[...S.maint.values()];
+const exps=()=>[...S.expenses.values()];
+const maintOf=cid=>maints().filter(m=>m.carId===cid).sort((a,b)=>String(b.date).localeCompare(String(a.date))||b.createdAt-a.createdAt);
+const fmt2=n=>Number(n||0).toLocaleString('zh-CN',{maximumFractionDigits:2});
+const egp=n=>'E£'+fmt2(n),rmb=n=>'¥'+fmt2(n);
+function nextSvc(c){const m=maintOf(c.id).find(x=>N(x.nextMileage)>0);return m?N(m.nextMileage)-N(c.mileage):null}
+const carMaintMonth=(cid,ym)=>maintOf(cid).filter(m=>String(m.date).slice(0,7)===ym).reduce((t,m)=>t+N(m.rmb),0);
+const pendingOf=cid=>bookings().filter(b=>b.carId===cid&&b.status==='pending').sort((a,b)=>String(a.startDate).localeCompare(String(b.startDate)));
+const span=(a,b)=>[a,okDate(b)&&b>a?b:addDays(a,1)];
+const hit=(p,q)=>p[0]<q[1]&&q[0]<p[1];
+const overlap=(a1,a2,b1,b2)=>hit(span(a1,a2),span(b1,b2));
+const BS={pending:'待取车',converted:'已转出租',cancelled:'已取消'};
+const md=s=>String(s||'').slice(5).replace('-','/');
+function bkWhen(b){const d=diff(today(),b.startDate);if(d<0)return ['late','已过取车日 '+(-d)+' 天'];if(d===0)return ['hot','今天取车'];if(d===1)return ['hot','明天取车'];if(d<=3)return ['hot',d+' 天后取车'];return ['','还有 '+d+' 天']}
+const soonBk=b=>b&&b.status==='pending'&&diff(today(),b.startDate)<=3;
+const bkSoonTxt=b=>{const d=diff(today(),b.startDate);return d<0?'已过取车日':d===0?'今天取车':d===1?'明天取车':d+' 天后取车'};
+const activeOf=cid=>rentals().find(r=>r.carId===cid&&!r.returned);
+const ST={ok:'可以出租',busy:'正在出租',due:'即将还车',off:'维修/暂停'};
+function carState(c){const a=activeOf(c.id);if(a){const d=diff(today(),a.expectedReturn);return {k:d<=1?'due':'busy',a,d}}return {k:c.status==='maint'?'off':'ok'}}
+const billDays=(s,e,pm,spm)=>Math.max(1,diff(s,e)+(pm&&!spm?1:0));
+const spmOf=p=>isPm(p==='b_'?'b_sd':p+'pd');
+const effEnd=(d,pm)=>pm&&okDate(d)?addDays(d,1):d;
+const rEnd=r=>r.returned?effEnd(r.returnDate,r.returnPm):effEnd(r.expectedReturn,r.expectedPm);
+const bEnd=b=>effEnd(b.endDate,b.endPm);
+const pmT=x=>x?' 下午':'';
+const isPm=id=>{const e=document.getElementById(id+'pm');return !!(e&&e.checked)};
+const dateFld=(id,label,v,pm)=>`<div class="f"><span>${label}</span><input id="${id}" type="date" value="${esc(v||'')}"><label class="pmchk"><input type="checkbox" id="${id}pm" ${pm?'checked':''}>下午还车</label></div>`;
+const pickFld=(id,v,pm)=>`<div class="f"><span>取车日期 *</span><input id="${id}" type="date" value="${esc(v||'')}"><label class="pmchk"><input type="checkbox" id="${id}pm" ${pm?'checked':''}>下午取车</label></div>`;
+const rDays=r=>r.returned?billDays(r.pickupDate,r.returnDate,r.returnPm,r.pickupPm):billDays(r.pickupDate,r.expectedReturn,r.expectedPm,r.pickupPm);
+const depKept=r=>r.depositStatus==='refunded'?N(r.depositDeduct):0;
+const depHeld=r=>N(r.deposit)>0&&r.depositStatus!=='refunded';
+const rIncome=r=>N(r.rentAmount)+(r.returned?N(r.otherFees):0)+depKept(r);
+const rMonth=r=>String(r.pickupDate||'').slice(0,7);
+function monthShare(r,ym){const st=r.pickupDate,en0=rEnd(r);if(!okDate(st))return {share:0,days:0};const en=okDate(en0)&&en0>st?en0:st,total=diff(st,en);
+ const [y,m]=ym.split('-').map(Number),ms=fmtD(new Date(y,m-1,1)),me=fmtD(new Date(y,m,1));
+ if(total<=0)return st.slice(0,7)===ym?{share:1,days:1}:{share:0,days:0};
+ const d=Math.max(0,diff(st>ms?st:ms,en<me?en:me));return {share:d/total,days:d}}
+function carMonth(cid,ym){let n=0,days=0,inc=0;rentalsOf(cid).forEach(r=>{const x=monthShare(r,ym);if(x.share>0){n++;days+=x.days;inc+=rIncome(r)*x.share}});return {n,days,inc:Math.round(inc*100)/100}}
+const carTotal=cid=>rentalsOf(cid).reduce((s,r)=>s+rIncome(r),0);
+const money=n=>esc(S.settings.currency||'')+Number(n||0).toLocaleString('zh-CN',{maximumFractionDigits:2});
+const km=n=>Number(n||0).toLocaleString('zh-CN')+' km';
+function dueText(d){if(d<0)return '已逾期 '+(-d)+' 天';if(d===0)return '今天还车';if(d===1)return '明天还车';return '还有 '+d+' 天'}
+const ORDER={due:0,busy:1,ok:2,off:3};
+const isRmb=()=>['¥','￥','元','RMB','CNY'].includes(String(S.settings.currency||'').trim());
+const monthCost=ym=>maints().filter(m=>String(m.date).slice(0,7)===ym).reduce((t,m)=>t+N(m.rmb),0)+exps().filter(x=>String(x.date).slice(0,7)===ym).reduce((t,x)=>t+N(x.rmb),0);
+function custOpts(){const seen=new Map();[...rentals(),...bookings()].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).forEach(x=>{const n=String(x.customer||'').trim();if(n&&!seen.has(n))seen.set(n,x.phone||'')});return `<datalist id="custs">${[...seen.keys()].slice(0,300).map(n=>`<option value="${esc(n)}"></option>`).join('')}</datalist>`}
+function custPhone(n){const x=[...rentals(),...bookings()].filter(x=>x.customer===n&&x.phone).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0];return x?x.phone:''}
+const priceMore=(p,unit,ins,disc)=>`<label class="f"><span>单价（每天）· 只做记录</span><input id="${p}up" type="number" ${numA} value="${N(unit)?esc(unit):''}"></label>${fld(p+'ins','保险费','number',N(ins)?ins:'',numA)}${fld(p+'disc','优惠金额','number',N(disc)?disc:'',numA)}`;
+const moreBox=(id,label,inner,open)=>`<details class="more" id="${id}" ${open?'open':''}><summary>${label}</summary><div class="fg">${inner}</div></details>`;
+const durChips=p=>`<div class="quick full" style="margin:-2px 0 2px">${[1,2,3,7,15,30].map(n=>`<button type="button" class="chip" data-act="dur" data-p="${p}" data-n="${n}">租 ${n} 天</button>`).join('')}</div>`;
+const TYPES={rent:'自驾租车',month:'月租',charter:'包车'};
+const typeOf=x=>x&&(x.type==='charter'||x.type==='month')?x.type:'rent';
+const addMonths=(s,n)=>{const d=pd(s),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,last));return fmtD(d)};
+const monthSel=p=>{const b=document.querySelector('#'+p+'type [aria-pressed=true]');return b&&b.dataset.v==='month'?{n:Math.max(1,Math.round(N(val(p+'mon'))||1))}:null};
+const typeTag=x=>typeOf(x)==='charter'?'<span class="ttag">包车</span>':typeOf(x)==='month'?`<span class="ttag" style="background:#0d9488">月租${N(x.months)?' '+N(x.months)+' 个月':''}</span>`:'';
+const chxInfo=x=>typeOf(x)==='charter'&&(x.driver||x.route)?`<span class="when">${[x.driver?'司机 '+esc(x.driver):'',x.route?esc(x.route):''].filter(Boolean).join(' · ')}</span>`:'';
+const stLabel=s=>s.a&&s.k==='busy'&&typeOf(s.a)!=='rent'?(typeOf(s.a)==='charter'?'包车中':'月租中'):ST[s.k];
+function typeFields(p,x){const t=typeOf(x);return `<div class="f full"><span>出租类型</span><div class="seg tsel" id="${p}type" role="group" aria-label="出租类型">${Object.entries(TYPES).map(([k,l])=>`<button type="button" data-act="tsel" data-p="${p}" data-v="${k}" aria-pressed="${t===k}">${l}</button>`).join('')}</div></div><div class="fg chx" id="${p}chx" ${t==='charter'?'':'hidden'}>${fld(p+'drv','司机 · 选填','text',x?.driver,'maxlength="40"')}${fld(p+'route','行程 / 路线 · 选填','text',x?.route,'maxlength="120" placeholder="例如 开罗 → 亚历山大 往返"')}</div><div class="fg chx" id="${p}mx" ${t==='month'?'':'hidden'}><div class="f"><span>租几个月</span><input id="${p}mon" type="number" inputmode="numeric" min="1" step="1" value="${esc(N(x?.months)||1)}"><div class="quick" style="margin-top:6px">${[1,2,3,6].map(n=>`<button type="button" class="chip" data-act="mons" data-p="${p}" data-n="${n}">${n} 个月</button>`).join('')}</div></div>${fld(p+'mrate','每月租金','number',N(x?.monthRate)||'',numA)}<p class="muted full" style="margin:0;font-size:13px">还车日期按月数自动推算，租金 = 每月租金 × 月数</p></div>`}
+const readType=p=>{const b=document.querySelector('#'+p+'type [aria-pressed=true]'),v=b?b.dataset.v:'rent';return v==='charter'?{type:'charter',driver:val(p+'drv'),route:val(p+'route'),months:0,monthRate:0}:v==='month'?{type:'month',driver:'',route:'',months:monthSel(p).n,monthRate:N(val(p+'mrate'))}:{type:'rent',driver:'',route:'',months:0,monthRate:0}};
+
+/* ---------- 存储 ---------- */
+const LS={db:null,
+ open(){return new Promise((res,rej)=>{try{const q=indexedDB.open('rental-board',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>{this.db=q.result;res()};q.onerror=()=>rej(q.error)}catch(e){rej(e)}})},
+ get(k){return new Promise((res,rej)=>{const q=this.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
+ put(k,v){return new Promise((res,rej)=>{const t=this.db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}};
+async function saveLocal(){if(S.mode==='memory')return;if(!LS.db)throw new Error('本地存储不可用');await LS.put('state',{cars:cars(),rentals:rentals(),bookings:bookings(),maint:maints(),expenses:exps(),settings:S.settings})}
+const mapOf=col=>col==='cars'?S.cars:col==='rentals'?S.rentals:col==='maint'?S.maint:col==='expenses'?S.expenses:S.bookings;
+/* 本机优先：云端数据在这台设备上留一份副本，没网也能打开、照常登记，联网后自动同步 */
+const CACHE_COLS=['cars','rentals','bookings','maint','expenses'];
+let cacheT=null,pend=[],pendBusy=false;
+const isSynced=()=>S.mode==='cloud'||S.mode==='offline';
+function loadInto(st){CACHE_COLS.forEach(k=>{const m=mapOf(k);m.clear();(st[k]||[]).forEach(x=>{if(x&&x.id)m.set(x.id,x)})});if(st.settings)S.settings={...S.settings,...st.settings}}
+function saveCache(){if(!LS.db||!isSynced())return;clearTimeout(cacheT);cacheT=setTimeout(()=>{LS.put('cache',{cars:cars(),rentals:rentals(),bookings:bookings(),maint:maints(),expenses:exps(),settings:S.settings,savedAt:Date.now()}).catch(()=>{})},500)}
+async function savePend(){S.pendN=pend.length;if(LS.db)try{await LS.put('pending',pend)}catch(e){}}
+function queue(op){pend=pend.filter(p=>!(p.col===op.col&&p.id===op.id));pend.push(op);savePend()}
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),ms))]);
+const isNet=e=>!navigator.onLine||!e||['timeout','unavailable','revoked','not_granted','capability_disabled','capability_removed'].includes(e.code);
+function cloudWrite(op){const ref=op.col==='settings'?S.db.doc('settings/main'):S.db.collection(op.col).doc(op.id);return op.op==='del'?ref.delete():ref.set(op.data)}
+function overlay(col,m){pend.forEach(p=>{if(p.col===col){if(p.op==='del')m.delete(p.id);else m.set(p.id,p.data)}})}
+async function flushPend(){if(pendBusy||S.mode!=='cloud'||!pend.length)return;pendBusy=true;let n=0;
+ try{while(pend.length){const op=pend[0];try{await withTimeout(cloudWrite(op),8000)}catch(e){if(isNet(e))break;console.warn('同步跳过',e)}pend.shift();n++;await savePend()}}
+ finally{pendBusy=false;render();if(n&&!pend.length)toast('离线时的改动已同步到云端')}}
+async function syncedWrite(op,undo){saveCache();
+ if(S.mode==='offline'){queue(op);render();return}
+ try{await withTimeout(cloudWrite(op),6000)}catch(e){if(isNet(e)){queue(op);render();return}undo();render();saveCache();throw e}}
+async function put(col,obj){const o=JSON.parse(JSON.stringify(obj));const m=mapOf(col),prev=m.get(o.id);m.set(o.id,o);render();
+ if(isSynced())return syncedWrite({op:'set',col,id:o.id,data:o},()=>{if(prev)m.set(o.id,prev);else m.delete(o.id)});
+ try{await saveLocal()}catch(e){if(prev)m.set(o.id,prev);else m.delete(o.id);render();throw e}}
+async function del(col,id){const m=mapOf(col),prev=m.get(id);m.delete(id);render();
+ if(isSynced())return syncedWrite({op:'del',col,id},()=>{if(prev)m.set(id,prev)});
+ try{await saveLocal()}catch(e){if(prev)m.set(id,prev);render();throw e}}
+async function saveSettings(){if(isSynced())return syncedWrite({op:'set',col:'settings',id:'main',data:JSON.parse(JSON.stringify(S.settings))},()=>{});else await saveLocal()}
+window.addEventListener('online',()=>{flushPend()});setInterval(()=>{if(pend.length)flushPend()},30000);
+function errMsg(e){const c=e&&e.code;if(c==='invalid_argument')return '保存失败：没有修改权限，或照片太大';if(c==='quota_exceeded')return '保存失败：存储空间已满';if(c==='resource_exhausted')return '操作太频繁，请稍后再试';return '保存失败：'+(e&&e.message||'未知错误')}
+async function run(fn,ok){try{await fn();if(ok)toast(ok);return true}catch(e){console.error(e);toast(errMsg(e),true);return false}}
+
+function subscribe(){
+ const first={cars:false,rentals:false};
+ const timer=setTimeout(()=>{if(!S.ready){S.ready=true}S.note='数据连接较慢，显示的可能不是最新内容';render()},10000);
+ const sub=col=>S.db.collection(col).onSnapshot(snap=>{const m=mapOf(col);m.clear();snap.docs.forEach(d=>{const x=d.data();if(x)m.set(d.id,{...x,id:d.id})});overlay(col,m);saveCache();
+   if(!snap.metadata.fromCache){first[col]=true;if(first.cars&&first.rentals){clearTimeout(timer);S.note=''}}
+   if(first.cars&&first.rentals||snap.size)S.ready=true;render()},
+  e=>{clearTimeout(timer);S.ready=true;S.note='数据连接中断，请刷新页面（'+(e&&e.code||'')+'）';render()});
+ sub('cars');sub('rentals');sub('bookings');sub('maint');sub('expenses');
+ S.db.doc('settings/main').onSnapshot(s=>{if(s.exists){const p=pend.find(x=>x.col==='settings');S.settings={...S.settings,...s.data(),...(p?p.data:{})};saveCache();render()}},()=>{});
+}
+async function goLocal(){if(S.mode==='local'||S.mode==='memory')return;S.mode='local';
+ try{await LS.open();const st=await LS.get('state');if(st){(st.cars||[]).forEach(c=>S.cars.set(c.id,c));(st.rentals||[]).forEach(r=>S.rentals.set(r.id,r));(st.bookings||[]).forEach(b=>S.bookings.set(b.id,b));(st.maint||[]).forEach(m=>S.maint.set(m.id,m));(st.expenses||[]).forEach(x=>S.expenses.set(x.id,x));if(st.settings)S.settings={...S.settings,...st.settings}}
+  try{applyPrefs(await LS.get('prefs'))}catch(e){}
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
+ catch(e){S.mode='memory'}
+ S.ready=true;render()}
+async function loadCloudPrefs(c){try{const u=await c.use('user');const id=u&&await u.id();if(!id)return;prefRef=S.db.doc('data/users/'+id+'/prefs');const snap=await prefRef.get();
+ if(snap.exists){applyPrefs(snap.data());render()}}catch(e){console.warn('prefs',e)}}
+async function init(){
+ $('#today').textContent='今天 '+today().replace(/-/g,'.');
+ route();
+ const c=window.claude;
+ if(!c||typeof c.use!=='function'){await goLocal();return}
+ try{await LS.open();pend=(await LS.get('pending'))||[];S.pendN=pend.length;const st=await LS.get('cache');
+  if(st&&S.mode==='loading'){loadInto(st);CACHE_COLS.forEach(k=>overlay(k,mapOf(k)));S.cacheAt=st.savedAt||0;S.ready=true;render()}}catch(e){}
+ c.use('downloads').then(d=>{S.dl=d;render()}).catch(()=>{});
+ const slow=setTimeout(()=>{if(S.mode==='loading'){if(S.cacheAt){S.mode='offline';S.note=''}else S.note='slow';render()}},S.cacheAt?6000:10000);
+ let db=null;try{db=await c.use('db')}catch(e){}
+ clearTimeout(slow);
+ if(db&&(S.mode==='loading'||S.mode==='offline')){S.db=db;S.mode='cloud';S.note='';subscribe();render();loadCloudPrefs(c);flushPend();return}
+ if(S.mode==='loading'){if(S.cacheAt){S.mode='offline';render()}else await goLocal()}
+}
+
+/* ---------- 渲染 ---------- */
+function route(){if(!$('#ov').hidden)closeModal();const h=location.hash.slice(1);view=['board','avail','book','orders','income','data'].includes(h)?h:'board';render();if(h==='book')window.scrollTo(0,0)}
+window.addEventListener('hashchange',route);
+function render(){
+ document.querySelectorAll('[data-tab]').forEach(a=>a.setAttribute('aria-current',a.dataset.tab===view?'page':'false'));
+ $('#v-board').hidden=view!=='board';$('#v-income').hidden=view!=='income';$('#v-orders').hidden=view!=='orders';$('#v-book').hidden=view!=='book';$('#v-avail').hidden=view!=='avail';$('#v-data').hidden=view!=='data';
+ renderMode();
+ $('#bkc').textContent=bookings().filter(b=>b.status==='pending').length||'';
+ if(view==='board')renderBoard();else if(view==='orders')renderOrdersView();else if(view==='book')renderBook();else if(view==='avail')renderAvail();else if(view==='income')renderIncome();else renderData();
+ if(S.hist&&!$('#ov').hidden)renderHistory(S.hist,true);
+}
+function renderMode(){const m=$('#mode');m.className='mode';
+ if(S.mode==='loading'){m.innerHTML=S.note==='slow'?'数据连接较慢… <button class="btn" data-act="offline" style="min-height:32px;padding:0 10px;font-size:13px;margin-left:6px">改用本机模式</button>':'正在连接数据…';return}
+ if(S.note){m.className='mode warn';m.textContent=S.note;return}
+ const lt=S.settings.lastBackup,ld=lt?new Date(lt):null,ldays=ld?diff(fmtD(ld),today()):0,lb=` · <a href="#data" style="color:inherit">${ld?'上次备份 '+(ldays===0?'今天':ldays===1?'昨天':fmtD(ld).replace(/-/g,'.'))+' '+pad(ld.getHours())+':'+pad(ld.getMinutes()):'还没有备份过'}</a>`;
+ const pn=pend.length;
+ if(S.mode==='cloud')m.innerHTML=(pn?`<b style="color:#b7791f">● 有 ${pn} 条改动待同步</b> · 网络恢复后自动上传`:'<b>● 已同步保存</b> · 数据存在云端，这台设备也留了一份，没网也能打开')+lb;
+ else if(S.mode==='offline'){m.className='mode';m.innerHTML=`<b style="color:#b7791f">● 离线使用中</b> · 显示的是这台设备上保存的数据${S.cacheAt?'（'+fmtD(new Date(S.cacheAt)).slice(5).replace('-','/')+' '+pad(new Date(S.cacheAt).getHours())+':'+pad(new Date(S.cacheAt).getMinutes())+' 同步）':''}，可以照常登记${pn?`，<b>${pn} 条改动</b>等联网后同步`:''}。联网后重新打开页面即可同步`}
+ else if(S.mode==='local')m.innerHTML='<b>● 离线版</b> · 不用联网，数据存在这台手机里，请定期在「数据备份」中导出备份'+lb;
+ else{m.className='mode warn';m.textContent='⚠ 这个浏览器无法保存数据，刷新后会丢失，请立即导出备份'}
+}
+function renderBoard(){
+ const list=cars().map(c=>({c,s:carState(c),m:carMonth(c.id,curYM())}));
+ const cnt={all:list.length,charter:list.filter(x=>x.s.a&&typeOf(x.s.a)==='charter').length,ok:list.filter(x=>x.s.k==='ok').length,rent:list.filter(x=>x.s.k==='busy'||x.s.k==='due').length,off:list.filter(x=>x.s.k==='off').length};
+ cnt.due=list.filter(x=>x.s.k==='due').length;
+ const inc=list.reduce((s,x)=>s+x.m.inc,0),cost=monthCost(curYM()),R=isRmb();
+ const dl=depList(),up=unpaidList(),owed=up.reduce((t,r)=>t+owe(r),0);
+ $('#stats').innerHTML=`<div class="tile"><span><i class="dot" style="--c:var(--ok)"></i>可以出租</span><b class="num">${cnt.ok}<em>/ ${cnt.all} 辆</em></b>${cnt.off?`<small>${cnt.off} 辆维修中</small>`:''}</div>
+ <div class="tile"><span><i class="dot" style="--c:var(--busy)"></i>正在出租</span><b class="num">${cnt.rent}</b>${cnt.due?`<small style="color:#b7791f">其中 ${cnt.due} 辆今明天还车</small>`:''}</div>
+`;
+ const pk=bookings().filter(soonBk).sort((a,b)=>String(a.startDate).localeCompare(String(b.startDate)));
+ const todo=[up.length?`<button class="owe" data-act="gounpaid">待收款 ${up.length} 单 · ${money(owed)}</button>`:'',dl.length?`<button class="dep" data-act="godep">押金待退 ${dl.length} 单 · ${money(dl.reduce((t,r)=>t+N(r.deposit),0))}</button>`:'',cnt.due?`<button class="due" data-act="filter" data-f="due">今明天还车 ${cnt.due} 辆</button>`:'',pk.length?`<button class="bkg" data-act="gobook">3 天内待取车 ${pk.length} 单${pk.length===1?' · '+esc(pk[0].customer)+' '+bkSoonTxt(pk[0]):' · 最近 '+bkSoonTxt(pk[0])}</button>`:''].join('');
+ {const xs=exMonth(curYM()),xt=xs.reduce((a,x)=>a+N(x.rmb),0),last=[...xs].sort((a,b)=>String(b.date).localeCompare(String(a.date))||(b.createdAt||0)-(a.createdAt||0))[0];
+  $('#expbar').innerHTML=`<button class="eb-main" data-act="qexp" data-cat="加油"><i>＋</i>记一笔支出</button><div class="eb-info"><span>本月其他支出 · ${xs.length} 笔</span><b>${rmb(xt)}</b>${last?`<span>最近：${esc(last.cat)} ${rmb(last.rmb)}（${md(last.date)}）</span>`:''}</div><div class="eb-cats">${['加油','洗车','送车/接车打车','停车费'].map(k=>`<button data-act="qexp" data-cat="${k}">${k}</button>`).join('')}</div>`}
+ const td=$('#todo');td.hidden=true;td.innerHTML='';$('#stats').insertAdjacentHTML('beforeend',`<div class="tile todo-t"><span>待办</span><div class="todo">${todo||'<small>暂时没有待办</small>'}</div></div>`);
+ const F=[['all','全部车辆'],['ok','可以出租'],['rent','正在出租'],...[['due','即将还车'],['charter','包车中'],['off','维修中']].filter(([k])=>cnt[k]||filter===k)];
+ $('#filters').innerHTML=F.map(([k,l])=>`<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${filter===k}">${l}<i class="num">${cnt[k]}</i></button>`).join('');
+ const g=$('#grid');g.className=bView==='list'?'glist':'grid';
+ document.querySelectorAll('[data-act=bview]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===bView));
+ if(!S.ready){g.innerHTML='<div class="empty">'+CAR+'<h3>正在读取车辆数据…</h3></div>';return}
+ if(!list.length){g.innerHTML=`<div class="empty">${CAR}<h3>还没有车辆</h3><p>先添加第一辆车，上传照片、填写名称和当前里程。</p><button class="btn pri" data-act="addcar">＋ 添加车辆</button></div>`;return}
+ const show=list.filter(x=>filter==='all'||(filter==='ok'&&x.s.k==='ok')||(filter==='rent'&&(x.s.k==='busy'||x.s.k==='due'))||(filter==='due'&&x.s.k==='due')||(filter==='charter'&&x.s.a&&typeOf(x.s.a)==='charter')||(filter==='off'&&x.s.k==='off'))
+  .filter(x=>{if(!bQ)return true;const q=bQ.toLowerCase();return [x.c.name,x.c.note,x.s.a&&x.s.a.customer,x.s.a&&x.s.a.phone].some(v=>String(v||'').toLowerCase().includes(q))})
+  .sort((a,b)=>ORDER[a.s.k]-ORDER[b.s.k]||String(a.c.name).localeCompare(String(b.c.name),'zh'));
+ $('#jump').innerHTML=bView==='card'&&show.length>3?show.map(x=>`<button class="s-${x.s.k}" data-act="jump" data-id="${esc(x.c.id)}"><i></i>${esc(x.c.name)}</button>`).join(''):'';
+ if(!show.length){g.innerHTML=`<div class="empty"><h3>${bQ?'没有找到「'+esc(bQ)+'」':'这个分类下没有车辆'}</h3></div>`;return}
+ if(bView==='list'){g.innerHTML=show.map(({c,s,m})=>{const id=esc(c.id),a=s.a,p=safePhoto(c.photo);
+  const main=s.k==='ok'?`<button class="btn pri" data-act="rent" data-id="${id}">出租</button>`:a?`<button class="btn pri" data-act="ret" data-id="${id}">还车</button>`:`<button class="btn" data-act="avail" data-id="${id}">恢复</button>`;
+  const nb=pendingOf(c.id)[0],ups=up.filter(r=>r.carId===c.id),dps=dl.filter(r=>r.carId===c.id);
+  return `<div class="lr s-${s.k}" id="c-${id}"><button class="lt" data-act="hist" data-id="${id}" aria-label="查看${esc(c.name)}的记录">${p?`<img src="${esc(p)}" alt="" loading="lazy">`:CAR}</button>
+  <div class="ln"><b>${esc(c.name)}</b><span class="pill s-${s.k}">${stLabel(s)}</span></div>
+  <div class="lv"><span>当前里程</span><b class="num">${km(c.mileage)}</b></div>
+  <div class="lv inc"><span>本月收入</span><b class="num">${money(m.inc)}</b></div>
+  <div class="lc">${a?`<b>${esc(a.customer)}</b>${typeTag(a)} · 预计 <span class="num">${md(a.expectedReturn)}${pmT(a.expectedPm)}</span> 还 <em>${dueText(s.d)}</em>`:s.k==='off'?`<span class="muted">${esc(c.note||'维修或暂停出租中')}</span>`:'<span class="muted">空闲</span>'}${dps.length?`<br><button class="linkbtn" style="color:#b7791f" data-act="dep" data-id="${esc(dps[0].id)}">押金待退 ${money(dps.reduce((t,r)=>t+N(r.deposit),0))} · 退押金</button>`:''}${ups.length?`<br><button class="linkbtn" data-act="pay" data-id="${esc(ups[0].id)}">待收款 ${money(ups.reduce((t,r)=>t+owe(r),0))} · 收款</button>`:''}${nb?`<br><span style="color:${soonBk(nb)?'#c2410c':'var(--blue)'};font-size:13px;font-weight:600">${soonBk(nb)?bkSoonTxt(nb):'已预约'} · ${esc(nb.customer)} ${md(nb.startDate)}</span>`:''}</div>
+  <div class="la">${main}<button class="btn" data-act="hist" data-id="${id}">记录</button><button class="btn" data-act="cmenu" data-id="${id}" aria-label="更多操作">⋯</button></div></div>`}).join('');return}
+ g.innerHTML=show.map(({c,s,m})=>{const id=esc(c.id),a=s.a,p=safePhoto(c.photo);
+  const body=a?`<div class="rent"><div><span>${typeOf(a)==='charter'?'包车客户':'客户'}</span><b>${esc(a.customer)}${typeTag(a)}</b></div>${typeOf(a)==='charter'&&(a.driver||a.route)?`<div><span>${a.driver?'司机':'行程'}</span><b>${esc(a.driver||a.route)}${a.driver&&a.route?' · '+esc(a.route):''}</b></div>`:''}<div><span>取车时间</span><b class="num">${esc(a.pickupDate)}${pmT(a.pickupPm)}</b></div><div><span>预计还车</span><b><span class="num">${esc(a.expectedReturn)}${pmT(a.expectedPm)}</span><em>${dueText(s.d)}</em></b></div>${N(a.deposit)?`<div><span>押金</span><b class="num">${money(a.deposit)}</b></div>`:''}<div><span>本单应收</span><b class="num">${money(a.rentAmount)}${N(a.paidAmount)<N(a.rentAmount)?`<em>已收 ${money(a.paidAmount)}</em>`:''}</b></div></div>`
+   :`<div class="rent idle">${s.k==='off'?esc(c.note||'维修或暂停出租中'):'车辆空闲，可以出租'}</div>`;
+  const main=s.k==='ok'?`<button class="btn pri main" data-act="rent" data-id="${id}">出租车辆</button>`:a?`<button class="btn pri main" data-act="ret" data-id="${id}">还车</button>`:`<button class="btn main" data-act="avail" data-id="${id}">恢复可出租</button>`;
+  const pb=pendingOf(c.id),nb=pb[0];
+  const ups=up.filter(r=>r.carId===c.id),dps=dl.filter(r=>r.carId===c.id);
+  const dpl=dps.length?`<button class="bk dep" data-act="dep" data-id="${esc(dps[0].id)}"><span>押金待退 · ${esc(dps[0].customer)}${dps.length>1?' 等'+dps.length+'单':''}</span><b class="num">${money(dps.reduce((t,r)=>t+N(r.deposit),0))} 退押金 ›</b></button>`:'';
+  const owl=ups.length?`<button class="bk owe" data-act="pay" data-id="${esc(ups[0].id)}"><span>待收款 · ${esc(ups[0].customer)}${ups.length>1?' 等'+ups.length+'单':''}</span><b class="num">${money(ups.reduce((t,r)=>t+owe(r),0))} 收款 ›</b></button>`:'';
+  const bkl=nb?`<button class="bk${soonBk(nb)?' soon':''}" data-act="hist" data-id="${id}"><span>${soonBk(nb)?'⏰ '+bkSoonTxt(nb)+' · ':'已预约 · '}${esc(nb.customer)}</span><b class="num">${md(nb.startDate)}–${md(nb.endDate)}${pmT(nb.endPm)}${pb.length>1?' 等'+pb.length+'单':''}</b></button>`:'';
+  return `<article class="car s-${s.k}" id="c-${id}"><button class="ph" data-act="hist" data-id="${id}" aria-label="查看${esc(c.name)}的出租记录">${p?`<img src="${esc(p)}" alt="" loading="lazy">`:CAR}<span class="badge"><i></i>${stLabel(s)}</span>${nb?(soonBk(nb)?`<span class="tag" style="background:#e8590c">${bkSoonTxt(nb)}</span>`:`<span class="tag">已预约</span>`):''}</button>
+  <div class="cb"><div class="ct"><h3>${esc(c.name)}</h3></div>
+  <dl class="kv"><div><dt>当前里程</dt><dd class="num">${km(c.mileage)}</dd></div><div><dt>本月收入</dt><dd class="num big">${money(m.inc)}</dd></div></dl>
+  ${(()=>{const k=nextSvc(c);return k!=null&&k<=500?`<button class="bk svc" data-act="hist" data-id="${id}"><span>${k<0?'该保养了：已超 '+km(-k):'快到保养：还剩 '+km(k)}</span></button>`:''})()}
+  ${body}${owl}${dpl}${bkl}<div class="acts2">${main.replace(' main','')}<button class="btn" data-act="hist" data-id="${id}">记录</button><button class="btn" data-act="cmenu" data-id="${id}" aria-label="更多操作" title="更多操作">⋯</button></div></div></article>`}).join('');
+}
+function renderMaintSum(){
+ const ms=maints().filter(m=>String(m.date).slice(0,7)===month).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const all=maints(),tr=ms.reduce((t,m)=>t+N(m.rmb),0),te=ms.reduce((t,m)=>t+N(m.egp),0),ar=all.reduce((t,m)=>t+N(m.rmb),0);
+ $('#mtsub').textContent=ymLabel(month)+'所有车辆的保养记录，点一行查看该车完整记录';
+ $('#mttiles').innerHTML=`<div><span>当月保养花费（人民币）</span><b class="num" style="color:var(--blue)">${rmb(tr)}</b></div><div><span>当月付款（埃及镑）· ${ms.length} 次</span><b class="num">${egp(te)}</b></div><div><span>全部历史保养（人民币）</span><b class="num">${rmb(ar)}</b></div>`;
+ $('#mtlist').innerHTML=ms.length?`<table class="stack"><thead><tr><th>日期</th><th>车辆</th><th>保养项目</th><th class="r">埃及镑</th><th class="r">汇率</th><th class="r">人民币</th></tr></thead><tbody>${ms.map(m=>{const c=S.cars.get(m.carId);return `<tr class="click" data-act="hist" data-id="${esc(m.carId)}"><td class="num">${esc(m.date)}</td><td><b>${c?esc(c.name):'已删除车辆'}</b></td><td>${esc(m.items)}${m.shop?` <span class="muted">· ${esc(m.shop)}</span>`:''}</td><td class="r num">${egp(m.egp)}</td><td class="r num">1:${fmt2(m.rate)}</td><td class="r num"><b>${rmb(m.rmb)}</b></td></tr>`}).join('')}</tbody></table>`:'<p class="muted">这个月没有保养记录。</p>';
+}
+const rPaid=r=>r.returned?(r.received==null?rIncome(r):N(r.received)+depKept(r)):N(r.paidAmount)+depKept(r);
+const depList=()=>rentals().filter(r=>r.returned&&depHeld(r)).sort((a,b)=>String(a.returnDate).localeCompare(String(b.returnDate)));
+const owe=r=>Math.max(0,Math.round((rIncome(r)-rPaid(r))*100)/100);
+const unpaidList=()=>rentals().filter(r=>r.returned&&owe(r)>0).sort((a,b)=>String(a.returnDate).localeCompare(String(b.returnDate)));
+function renderOrdersView(){const ms=$('#omsel');ms.innerHTML=monthOptions().map(k=>`<option value="${k}" ${k===month?'selected':''}>${ymLabel(k)}${k===curYM()?'（本月）':''}</option>`).join('');ms.disabled=oScope==='all';renderOrders()}
+function renderOrders(){
+ const ct=[['month',ymLabel(month)],['all','全部月份']],st=[['all','全部'],['active','出租中'],['done','已还车'],['unpaid','未收款'],['deposit','押金待退']];
+ $('#ochips').innerHTML=ct.map(([k,l])=>`<button class="chip" data-act="oscope" data-f="${k}" aria-pressed="${oScope===k}">${l}</button>`).join('')+'<span style="width:8px"></span>'+st.map(([k,l])=>`<button class="chip" data-act="ostat" data-f="${k}" aria-pressed="${oStat===k}">${l}</button>`).join('')+'<span style="width:8px"></span>'+[['all','全部类型'],['rent','自驾租车'],['month','月租'],['charter','包车']].map(([k,l])=>`<button class="chip" data-act="otype" data-f="${k}" aria-pressed="${oType===k}">${l}</button>`).join('');
+ const q=oQ.toLowerCase();
+ const list=rentals().filter(r=>oScope==='all'||monthShare(r,month).share>0).filter(r=>oStat==='all'||(oStat==='deposit'?r.returned&&depHeld(r):oStat==='unpaid'?rIncome(r)-rPaid(r)>0.004:(oStat==='active')===!r.returned)).filter(r=>oType==='all'||typeOf(r)===oType)
+  .filter(r=>{if(!q)return true;const c=S.cars.get(r.carId);return [r.customer,r.phone,c&&c.name].some(v=>String(v||'').toLowerCase().includes(q))})
+  .sort((a,b)=>String(b.pickupDate).localeCompare(String(a.pickupDate))||b.createdAt-a.createdAt);
+ const due=list.reduce((t,r)=>t+rIncome(r),0),paid=list.reduce((t,r)=>t+rPaid(r),0);
+ const drv=r=>r.returned?N(r.returnMileage)-N(r.pickupMileage):0,kmList=list.filter(r=>drv(r)>0),kmSum=kmList.reduce((t,r)=>t+drv(r),0),kmInc=kmList.reduce((t,r)=>t+rIncome(r),0);
+ const perKm=v=>esc(S.settings.currency||'')+Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ $('#otiles').innerHTML=`<div><span>订单数</span><b class="num">${list.length}</b></div><div><span>应收合计</span><b class="num" style="color:var(--blue)">${money(due)}</b>${(()=>{const ch=list.filter(r=>typeOf(r)==='charter').reduce((t,r)=>t+rIncome(r),0);return ch&&ch!==due?`<small class="muted" style="font-size:12px;display:block">租车 ${money(due-ch)} · 包车 ${money(ch)}</small>`:''})()}</div><div><span>已收合计</span><b class="num">${money(paid)}</b></div><div><span>未收合计</span><b class="num" style="color:${due-paid>0?'var(--busy)':'inherit'}">${money(Math.max(0,due-paid))}</b></div><div><span>平均每公里</span><b class="num" style="color:var(--ok)">${kmSum?perKm(kmInc/kmSum):'—'}</b><small class="muted" style="font-size:12px;display:block">${kmSum?`${kmList.length} 单已还车 · 共 ${km(kmSum)}`:'还车后才能计算'}</small></div>`;
+ $('#olist').innerHTML=list.length?`<table class="stack"><thead><tr><th>客户</th><th>车辆</th><th>取车</th><th>还车</th><th class="r">天数</th><th class="r">行驶里程</th><th class="r">每公里</th><th class="r">应收</th><th class="r">已收</th><th>状态</th></tr></thead><tbody>${list.map(r=>{const c=S.cars.get(r.carId),un=rIncome(r)-rPaid(r);
+  return `<tr class="click" data-act="openr" data-id="${esc(r.id)}"><td><b>${esc(r.customer)}</b>${typeTag(r)}${r.phone?`<br><span class="muted">${esc(r.phone)}</span>`:''}${chxInfo(r)}</td><td>${c?esc(c.name):'<span class="muted">已删除车辆</span>'}</td><td class="num">${esc(r.pickupDate)}</td><td class="num">${r.returned?esc(r.returnDate)+pmT(r.returnPm):`<span class="muted">预计 ${esc(r.expectedReturn)}${pmT(r.expectedPm)}</span>`}</td><td class="r num">${rDays(r)}</td><td class="r num">${r.returned?km(drv(r)):'—'}</td><td class="r num">${drv(r)>0?perKm(rIncome(r)/drv(r)):'—'}</td><td class="r num"><b>${money(rIncome(r))}</b>${priceTag(r)}</td><td class="r num">${money(rPaid(r))}${un>0?`<span class="when late">未收 ${money(un)}</span><button class="btn" style="min-height:32px;font-size:12px;padding:0 10px;margin-top:4px" data-act="pay" data-id="${esc(r.id)}">收款</button>`:''}</td><td><span class="bst ${r.returned?'converted':''}" style="${r.returned?'':'--c:var(--busy)'}">${r.returned?'已还车':typeOf(r)==='charter'?'包车中':'出租中'}</span>${depLine(r)}${r.returned&&N(r.deposit)>0?`<button class="btn" style="min-height:32px;font-size:12px;padding:0 10px;margin-top:4px" data-act="dep" data-id="${esc(r.id)}">${depHeld(r)?'退押金':'修改退押金'}</button>`:''}</td></tr>`}).join('')}</tbody></table>`:'<p class="muted">没有符合条件的订单。</p>';
+}
+function monthOptions(){
+ const ds=[curYM(),month];rentals().forEach(r=>{ds.push(rMonth(r));const e=r.returned?r.returnDate:r.expectedReturn;if(okDate(e))ds.push(e.slice(0,7))});maints().forEach(m=>ds.push(String(m.date).slice(0,7)));
+ const ok=ds.filter(x=>/^\d{4}-\d{2}$/.test(x)).sort();let [y,m]=ok[0].split('-').map(Number);const last=ok[ok.length-1]>curYM()?ok[ok.length-1]:curYM();const out=[];
+ while(true){const k=y+'-'+pad(m);out.push(k);if(k>=last||out.length>240)break;m++;if(m>12){m=1;y++}}
+ return out.reverse();
+}
+function renderIncome(){
+ const ms=$('#msel');ms.innerHTML=monthOptions().map(k=>`<option value="${k}" ${k===month?'selected':''}>${ymLabel(k)}${k===curYM()?'（本月）':''}</option>`).join('');
+ renderMaintSum();renderExpenses();
+ $('#mtitle').textContent=ymLabel(month)+(month===curYM()?'（本月）':'');
+ const list=cars().map(c=>({c,s:carState(c),m:carMonth(c.id,month),t:carTotal(c.id)}));
+ const tot=list.reduce((a,x)=>({inc:a.inc+x.m.inc,n:a.n+x.m.n,d:a.d+x.m.days}),{inc:0,n:0,d:0});
+ const util=list.length?Math.round(tot.d/(list.length*new Date(+month.slice(0,4),+month.slice(5),0).getDate())*100):0;
+ const mt=maints().filter(m=>String(m.date).slice(0,7)===month).reduce((t,m)=>t+N(m.rmb),0),xt=exMonth(month).reduce((t,x)=>t+N(x.rmb),0),act=`出租 ${tot.n} 次 · ${tot.d} 天 · 出租率 ${Math.min(util,999)}%`;
+ $('#istats').innerHTML=isRmb()?`<div class="tile"><span>收入</span><b class="num" style="color:var(--blue)">${money(tot.inc)}</b><small>${act}</small></div><div class="tile"><span>保养</span><b class="num"><span class="op">−</span>${rmb(mt)}</b><small>${maints().filter(m=>String(m.date).slice(0,7)===month).length} 次保养</small></div><div class="tile"><span>其他支出</span><b class="num"><span class="op">−</span>${rmb(xt)}</b><small>${exMonth(month).length} 笔 · 加油、洗车、打车等</small></div><div class="tile hl"><span>净收入</span><b class="num">${rmb(r2(tot.inc-mt-xt))}</b><small>收入 − 保养 − 其他支出</small></div>`
+  :`<div class="tile hl"><span>当月总收入</span><b class="num">${money(tot.inc)}</b></div><div class="tile"><span>出租次数</span><b class="num">${tot.n}</b></div><div class="tile"><span>出租天数</span><b class="num">${tot.d}</b></div><div class="tile"><span>平均出租率</span><b class="num">${Math.min(util,999)}%</b></div>`;
+ if(!list.length){$('#bars').innerHTML='<p class="muted">还没有车辆。</p>';$('#itable').innerHTML='';return}
+ const max=Math.max(1,...list.map(x=>x.m.inc));
+ $('#bars').innerHTML=[...list].sort((a,b)=>b.m.inc-a.m.inc).map(x=>`<button class="bar" data-act="hist" data-id="${esc(x.c.id)}"><span class="bl">${esc(x.c.name)}</span><span class="bt"><i style="width:${(x.m.inc/max*100).toFixed(1)}%"></i></span><span class="bv num">${money(x.m.inc)}</span></button>`).join('');
+ $('#itable').innerHTML=`<table class="stack"><thead><tr><th>车辆</th><th class="r">当月出租次数</th><th class="r">当月出租天数</th><th class="r">当月租金收入</th><th class="r">历史总收入</th><th class="r">当月保养（人民币）</th><th class="r">当月其他支出（人民币）</th>${isRmb()?'<th class="r">当月净收入</th>':''}<th>当前状态</th></tr></thead><tbody>${list.map(x=>`<tr class="click" data-act="hist" data-id="${esc(x.c.id)}"><td><b>${esc(x.c.name)}</b></td><td class="r num">${x.m.n}</td><td class="r num">${x.m.days}</td><td class="r num"><b>${money(x.m.inc)}</b></td><td class="r num">${money(x.t)}</td><td class="r num">${(()=>{const v=carMaintMonth(x.c.id,month);return v?rmb(v):'—'})()}</td><td class="r num">${(()=>{const v=exCarMonth(x.c.id,month);return v?rmb(v):'—'})()}</td>${isRmb()?`<td class="r num"><b style="color:${x.m.inc-carMaintMonth(x.c.id,month)-exCarMonth(x.c.id,month)>=0?'var(--ok)':'var(--busy)'}">${rmb(r2(x.m.inc-carMaintMonth(x.c.id,month)-exCarMonth(x.c.id,month)))}</b></td>`:''}<td><span class="pill s-${x.s.k}">${ST[x.s.k]}</span></td></tr>`).join('')}</tbody></table>`;
+}
+function renderData(){
+ const lb=S.settings.lastBackup?new Date(S.settings.lastBackup).toLocaleString('zh-CN'):'还没有导出过';
+ const where=S.mode==='cloud'?'数据保存在这个页面的云端存储中。电脑和手机打开同一个链接，看到的是同一份数据；你把页面分享给同事并给他编辑权限后，他也能登记出租和还车。':S.mode==='local'?'当前是本机模式：数据只保存在这个浏览器里，换浏览器或清除浏览器数据会丢失。':'这个浏览器无法保存数据。';
+ $('#dgrid').innerHTML=`<section class="panel"><h2>完整备份</h2><p class="muted">包含全部车辆（含照片）、出租记录、预约订单、保养记录和设置，可用于恢复。文件名固定为「租车数据备份.json」，存到同一个位置会替换上一次的文件。上次备份：${esc(lb)}</p><button class="btn pri" data-act="exjson">导出完整备份（.json）</button></section>
+ <section class="panel"><h2>导出表格</h2><p class="muted">把出租记录或保养记录导出为表格，可用 Excel 或 WPS 打开。</p><div class="row"><button class="btn" data-act="excsv">导出出租记录（.csv）</button><button class="btn" data-act="exmcsv">导出保养记录（.csv）</button><button class="btn" data-act="exxcsv">导出其他支出（.csv）</button></div></section>
+ <section class="panel"><h2>从备份恢复</h2><p class="muted">选择之前导出的 .json 备份文件。恢复会用备份替换当前全部数据。</p><label class="btn"><input type="file" id="imp" accept=".json,application/json" hidden>选择备份文件</label></section>
+ <section class="panel"><h2>数据保存在哪里</h2><p class="muted">${where}</p><p class="muted">共 ${S.cars.size} 辆车、${S.rentals.size} 条出租记录、${S.bookings.size} 条预约、${S.maint.size} 条保养记录、${S.expenses.size} 笔其他支出。</p></section>
+ <section class="panel"><h2>货币符号</h2><p class="muted">显示在所有金额前面。</p><div class="row"><label class="f" style="width:120px"><input id="cur" maxlength="4" value="${esc(S.settings.currency)}" aria-label="货币符号"></label><button class="btn" data-act="savecur">保存</button></div></section>
+ <section class="panel"><h2>清空全部数据</h2><p class="muted">删除所有车辆和出租记录，无法撤销。请先导出备份。</p><button class="btn dng" data-act="wipe">清空全部数据</button></section>`;
+ $('#imp').onchange=importFile;
+}
+
+/* ---------- 弹窗 ---------- */
+function openModal(title,body,foot,wide){S.hist=null;const o=$('#ov');o.innerHTML=`<div class="md ${wide?'wide':''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header class="mh"><h2>${esc(title)}</h2><button class="x" data-act="close" aria-label="关闭">×</button></header><div class="mb">${body}</div>${foot?`<footer class="mf">${foot}</footer>`:''}</div>`;o.hidden=false;document.body.classList.add('lock');
+ const f=o.querySelector('.mb input:not([type=file]):not([disabled])');if(f&&matchMedia('(min-width:700px)').matches)f.focus()}
+function closeModal(){$('#ov').hidden=true;$('#ov').innerHTML='';S.hist=null;document.body.classList.remove('lock')}
+function ask(msg,ok='确定',danger=false){return new Promise(res=>{const el=$('#cf');el.innerHTML=`<div class="md sm" role="alertdialog" aria-modal="true"><p>${esc(msg)}</p><div class="mf"><button class="btn" data-a="0">取消</button><button class="btn ${danger?'dng solid':'pri'}" data-a="1">${esc(ok)}</button></div></div>`;el.hidden=false;el.querySelector('[data-a="1"]').focus();el.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;el.hidden=true;el.innerHTML='';res(b.dataset.a==='1')}})}
+let tt;function toast(msg,bad){const t=$('#toast');t.textContent=msg;t.className='toast'+(bad?' bad':'');t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,bad?4500:2200)}
+function showErr(msg){const e=$('#err');if(e){e.textContent=msg;e.hidden=!msg;if(msg)e.scrollIntoView({block:'nearest'})}return false}
+const fld=(id,label,type,v,attrs='',full)=>`<label class="f${full?' full':''}"><span>${label}</span><input id="${id}" type="${type||'text'}" value="${esc(v??'')}" ${attrs}></label>`;
+const numA='inputmode="decimal" min="0" step="any"';
+const r2=n=>Math.round(n*100)/100;
+const suggestAmt=(c,sd,ed,pm,spm)=>{if(!c||!okDate(sd)||!okDate(ed)||diff(sd,ed)<0)return null;const v=suggest(c,billDays(sd,ed,pm,spm));return v===''?null:r2(v)};
+const priceFields=(p,amt,unit,ins,disc,req)=>`${fld(p+'amt','租金金额'+(req?' *':''),'number',amt??'',numA)}<label class="f"><span>单价（每天）· 选填</span><input id="${p}up" type="number" ${numA} value="${N(unit)?esc(unit):''}" placeholder="只做记录，不影响计算"></label>${fld(p+'ins','保险费 · 选填','number',N(ins)?ins:'',numA)}${fld(p+'disc','优惠金额 · 选填','number',N(disc)?disc:'',numA)}`;
+function calcPrice(p,sd,ed){
+ const rent=N(val(p+'amt')),up=N(val(p+'up')),ins=N(val(p+'ins')),dc=N(val(p+'disc'));
+ const days=okDate(sd)&&okDate(ed)&&diff(sd,ed)>=0?billDays(sd,ed,isPm(p+'ed'),spmOf(p)):0,tot=r2(rent+ins-dc);let err='';
+ if(rent<0||up<0||ins<0||dc<0)err='金额不能为负数';else if(dc>rent+ins)err='优惠金额不能大于租金加保险费';
+ const el=$('#'+p+'sum');
+ if(el)el.innerHTML=`<div class="pl"><span>租金${monthSel(p)?'（'+monthSel(p).n+' 个月 · '+days+' 天）':days?'（'+days+' 天'+(isPm(p+'ed')&&!spmOf(p)&&diff(sd,ed)>=1?'，上午取车·下午还车多算 1 天':'')+'）':''}</span><b class="num">${money(rent)}</b></div>${ins?`<div class="pl"><span>保险${(()=>{const d=document.getElementById(p+'insd');return d&&N(d.value)?'（'+N(d.value)+' 天 × '+money(INS_DAY)+'）':''})()}</span><b class="num">＋ ${money(ins)}</b></div>`:''}${dc?`<div class="pl"><span>优惠</span><b class="num" style="color:var(--ok)">－ ${money(dc)}</b></div>`:''}<div class="pl tt"><span>本次应收</span><b class="num">${money(tot)}</b></div>${err?`<div class="pl" style="color:var(--busy);font-weight:600">${err}</div>`:''}`;
+ return {unitPrice:up,priceDays:days,insurance:ins,discount:dc,listPrice:rent,total:tot,err};
+}
+const priceTag=x=>{const p=[];if(N(x.unitPrice))p.push(`单价 ${money(x.unitPrice)}/天`);if(N(x.insurance))p.push(`保险 ${money(x.insurance)}`);if(N(x.discount))p.push(`优惠 ${money(x.discount)}`);return p.length?`<span class="when">${p.join(' · ')}</span>`:''};
+
+/* ---------- 车辆 ---------- */
+async function compress(file){
+ const url=URL.createObjectURL(file);
+ try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('无法读取这张图片，请换一张 JPG 或 PNG'));i.src=url});
+  let max=1200,q=.82,out='';
+  for(let k=0;k<7;k++){const s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*s));c.height=Math.max(1,Math.round(img.naturalHeight*s));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);if(out.length<170000)break;max=Math.round(max*.8);q=Math.max(.55,q-.07)}
+  return out}finally{URL.revokeObjectURL(url)}}
+function carForm(id){
+ const c=id?S.cars.get(id):null;tmpPhoto=c?safePhoto(c.photo):'';
+ const st=c?carState(c).k:'ok',rented=st==='busy'||st==='due';
+ const body=`<div class="phbox"><div class="pv" id="pv">${tmpPhoto?`<img src="${esc(tmpPhoto)}" alt="">`:CAR}</div><div class="phb"><label class="btn"><input type="file" id="f_photo" accept="image/*" hidden><span id="phl">${tmpPhoto?'更换照片':'上传照片'}</span></label><button class="btn ghost" type="button" id="rmph" ${tmpPhoto?'':'hidden'}>移除照片</button><small>照片会自动压缩后保存</small></div></div>
+ <div class="fg">${fld('f_name','车辆名称 *','text',c?.name,'maxlength="40" placeholder="例如：丰田卡罗拉 白色"',true)}
+ ${fld('f_year','车辆年份','number',c?.year,'inputmode="numeric" min="1950" max="2100"')}${fld('f_mil','当前里程（km）*','number',c?.mileage,numA)}
+ ${fld('f_day','每日租金','number',c?.dailyRate||'',numA)}${fld('f_mon','每月租金','number',c?.monthlyRate||'',numA)}
+ <label class="f full"><span>车辆状态</span>${rented?'<input value="正在出租（还车后自动变为可以出租）" disabled>':`<select id="f_st"><option value="ok">可以出租</option><option value="maint" ${c?.status==='maint'?'selected':''}>维修或暂停出租</option></select>`}</label>
+ <label class="f full"><span>车辆简介 · 发给客户看</span><textarea id="f_intro" rows="3" maxlength="500" placeholder="例如：2023 款，自动挡，5 座，空调足，带倒车影像，省油">${esc(c?.intro)}</textarea><small>复制空车结果时会一起带上；也可以在「⋯」里单独复制</small></label>
+ <label class="f full"><span>备注</span><textarea id="f_note" rows="2" maxlength="300">${esc(c?.note)}</textarea></label></div><div class="err" id="err" hidden></div>`;
+ const foot=`${c?`<button class="btn dng ghost" data-act="delcar" data-id="${esc(c.id)}">删除车辆</button>`:''}<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="savecar" data-id="${c?esc(c.id):''}">保存</button>`;
+ openModal(c?'编辑车辆':'添加车辆',body,foot);
+ $('#f_photo').onchange=async e=>{const f=e.target.files[0];if(!f)return;const pv=$('#pv');pv.classList.add('busy');
+  try{tmpPhoto=await compress(f);pv.innerHTML=`<img src="${tmpPhoto}" alt="">`;$('#rmph').hidden=false;$('#phl').textContent='更换照片';showErr('')}catch(er){showErr(er.message)}finally{pv.classList.remove('busy');e.target.value=''}};
+ $('#rmph').onclick=()=>{tmpPhoto='';$('#pv').innerHTML=CAR;$('#rmph').hidden=true;$('#phl').textContent='上传照片'};
+}
+async function saveCar(id,btn){
+ const name=val('f_name'),mil=val('f_mil');
+ if(!name)return showErr('请填写车辆名称');
+ if(mil===''||N(mil)<0)return showErr('请填写正确的当前里程');
+ const old=id?S.cars.get(id):null;
+ const car={...(old||{}),id:id||uid(),name,year:val('f_year'),mileage:N(mil),dailyRate:N(val('f_day')),monthlyRate:N(val('f_mon')),status:$('#f_st')?$('#f_st').value:(old?.status||'ok'),note:val('f_note'),intro:val('f_intro'),photo:tmpPhoto||'',createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};
+ btn.disabled=true;if(await run(()=>put('cars',car),old?'车辆已更新':'车辆已添加'))closeModal();else btn.disabled=false;
+}
+async function delCar(id){const c=S.cars.get(id);if(!c)return;const rs=rentalsOf(id);
+ if(!await ask(`删除「${c.name}」？\n它的 ${rs.length} 条出租记录也会一起删除，无法撤销。`,'删除',true))return;
+ closeModal();await run(async()=>{for(const r of rs)await del('rentals',r.id);for(const b of bookings().filter(b=>b.carId===id))await del('bookings',b.id);for(const m of maintOf(id))await del('maint',m.id);await del('cars',id)},'车辆已删除');}
+
+/* ---------- 出租 ---------- */
+function suggest(c,days){const d=N(c.dailyRate),m=N(c.monthlyRate);if(!d&&!m)return '';if(m&&days>=30){const mo=Math.floor(days/30),rest=days%30;return mo*m+rest*(d||m/30)}return days*(d||m/30)}
+function rentForm(cid,bid,pre){
+ const c=S.cars.get(cid);if(!c)return;const b=bid?S.bookings.get(bid):null;const t=today();const e=pre&&pre.ed>t?pre.ed:b&&b.endDate>t?b.endDate:addDays(t,1);
+ const body=`<div class="info"><div><span>车辆</span><b>${esc(c.name)}</b></div><div><span>日租 / 月租</span><b class="num">${money(c.dailyRate)} / ${money(c.monthlyRate)}</b></div></div>
+ ${b?`<div class="info"><div><span>来自预约</span><b>${esc(b.customer)}</b></div><div><span>预约租期</span><b class="num">${esc(b.startDate)} 至 ${esc(b.endDate)}${pmT(b.endPm)}</b></div><div><span>预约应收 / 定金</span><b class="num">${money(b.amount)} / ${money(b.deposit)}</b>${priceTag(b)}</div></div>`:''}
+ ${custOpts()}<div class="fg">${typeFields('r_',b)}${fld('r_cus','客户姓名 *','text',b?.customer,'maxlength="40" autocomplete="off" list="custs"')}${fld('r_tel','客户电话','tel',b?.phone,'maxlength="30" autocomplete="off"')}
+ ${pickFld('r_pd',t,pre?!!pre.spm:b?!!b.startPm:false)}${dateFld('r_ed','预计还车日期 *',e,pre?pre.pm:b?.endPm)}${durChips('r_')}
+ <label class="f full"><span>出租时车辆里程（km）*</span><input id="r_km" type="number" ${numA} value="${esc(c.mileage)}"><small id="r_kmw"></small></label>
+ ${fld('r_amt','租金金额 *','number',b?(b.listPrice??b.amount):'',numA)}
+ <div class="f"><span>已收金额</span><input id="r_paid" type="number" ${numA} value="${b&&N(b.deposit)?esc(b.deposit):''}"><label class="pmchk"><input type="checkbox" id="r_full">已全额收款</label></div>
+ <div class="f"><span>保险天数</span><input id="r_insd" type="number" inputmode="numeric" min="0" step="1" value="${b?esc(b.insDays!=null?b.insDays:(N(b.insurance)?Math.round(N(b.insurance)/INS_DAY):'')):''}"><input type="hidden" id="r_ins" value="${b?esc(N(b.insurance)):''}"><small id="r_insh"></small></div>
+ ${fld('r_dep','押金（取车时收）','number',500,numA+' placeholder="不算收入，还车后提醒退还"')}
+ <div class="psum full" id="r_sum"></div>
+ ${moreBox('r_more','更多：优惠、单价、备注',`<label class="f"><span>单价（每天）· 只做记录</span><input id="r_up" type="number" ${numA} value="${N(b?.unitPrice)?esc(b.unitPrice):''}"></label>${fld('r_disc','优惠金额','number',N(b?.discount)?b.discount:'',numA)}<label class="f full"><span>备注</span><textarea id="r_note" rows="2" maxlength="300">${esc(b?.note)}</textarea></label>`,b&&(N(b.discount)||b.note))}</div>${exBlock('r_','同时记一笔支出（送车打车、加油等）')}<div class="err warnbox" id="r_bkw" hidden></div><div class="err" id="err" hidden></div>`;
+ openModal(b?'预约转出租':'出租车辆',body,`<button class="btn ghost" data-act="rquote" data-id="${esc(cid)}" data-b="${b?esc(b.id):''}">复制报价单</button><span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="saverent" data-id="${esc(cid)}" data-b="${b?esc(b.id):''}">确认出租</button>`);
+ exBlockInit('r_','送车/接车打车');
+ let touched=!!b;const amt=$('#r_amt');amt.addEventListener('input',()=>touched=true);
+ let dep0=false,insT=!!(b&&(b.insDays!=null||N(b.insurance)));const insE=$('#r_ins'),insDE=$('#r_insd');const syncIns=()=>{insE.value=r2(Math.max(0,Math.round(N(insDE.value)))*INS_DAY)};
+ insDE.addEventListener('input',()=>{insT=true;syncIns();const dp=$('#r_dep');if(dp&&!dep0)dp.value=N(insDE.value)?500:3000});const insH=$('#r_insh');insH.addEventListener('click',e=>{const k=e.target.closest('[data-ins]');if(!k)return;e.preventDefault();const dp=$('#r_dep');if(k.dataset.ins==='auto'){insT=false;if(dp&&!dep0)dp.value=500}else{insDE.value=0;syncIns();insT=true;if(dp&&!dep0)dp.value=3000}upd()});
+ const dpE=$('#r_dep');dpE.insertAdjacentHTML('afterend','<small id="r_deph"></small>');const dph=$('#r_deph');const depH=()=>{dph.innerHTML=dep0?'不收押金 · <button type="button" class="linkbtn" style="color:var(--blue)" data-d="back">改回按保险自动填</button>':'<button type="button" class="linkbtn" style="color:var(--blue)" data-d="0">不收押金（填 0）</button>'};depH();
+ dph.addEventListener('click',e=>{const k=e.target.closest('[data-d]');if(!k)return;e.preventDefault();if(k.dataset.d==='0'){dep0=true;dpE.value=0}else{dep0=false;dpE.value=insT&&!N(insE.value)?3000:500}depH()});dpE.addEventListener('input',()=>{dep0=false;depH()});
+ $('#r_type').addEventListener('tchange',e=>{if(e.detail==='charter'){insT=true;insDE.value=0;syncIns();dep0=true;dpE.value=0}else{insT=false;dep0=false;dpE.value=500}depH();upd()});
+ if(b&&typeOf(b)==='charter'){dep0=true;dpE.value=0;if(!N(b.insurance)){insT=true;insDE.value=0;syncIns()}depH()}
+ else if(insT&&!N(insDE.value)){dpE.value=3000}
+ $('#r_type').addEventListener('tchange',e=>{if(e.detail==='month'){insT=true;insDE.value=0;syncIns();touched=false;upd()}});
+ ['r_mon','r_mrate'].forEach(i=>$('#'+i).addEventListener('input',()=>{touched=false}));
+ const upd=()=>{const pd=val('r_pd'),mm=monthSel('r_');if(mm&&!N(val('r_mrate'))&&N(c.monthlyRate))$('#r_mrate').value=c.monthlyRate;if(mm&&okDate(pd))$('#r_ed').value=addMonths(pd,mm.n);const ed=val('r_ed');if(!touched){if(mm)amt.value=r2(N(val('r_mrate'))*mm.n);else{const v=suggestAmt(c,pd,ed,isPm('r_ed'),isPm('r_pd'));if(v!=null)amt.value=v}}
+  const insD=okDate(pd)&&okDate(ed)&&diff(pd,ed)>=0?billDays(pd,ed,isPm('r_ed'),isPm('r_pd')):0;if(!insT&&insD)insDE.value=insD;syncIns();
+  const nd=Math.max(0,Math.round(N(insDE.value)));
+  if(insH)insH.innerHTML=nd?`${nd} 天 × ${money(INS_DAY)} = ${money(nd*INS_DAY)}${insT?` · <button type="button" class="linkbtn" style="color:var(--blue)" data-ins="auto">改回跟租期一样</button>`:''} · <button type="button" class="linkbtn" style="color:var(--blue)" data-ins="none">不买保险</button>`:`不买保险${insD?` · <button type="button" class="linkbtn" style="color:var(--blue)" data-ins="auto">按租期 ${insD} 天买</button>`:''}`;
+  const pr=calcPrice('r_',pd,ed);if($('#r_full').checked)$('#r_paid').value=pr.total;
+  const cf=okDate(pd)&&okDate(ed)?pendingOf(cid).filter(x=>x.id!==bid&&overlap(pd,effEnd(ed,isPm('r_ed')),x.startDate,bEnd(x))):[];const bw=$('#r_bkw');bw.hidden=!cf.length;bw.textContent=cf.length?'注意：这段时间与预约冲突——'+cf.map(x=>x.customer+'（'+x.startDate+' 至 '+x.endDate+'）').join('、'):'';
+  const k=$('#r_km').value;const w=$('#r_kmw');if(k!==''&&N(k)<N(c.mileage)){w.textContent='比车辆当前里程 '+km(c.mileage)+' 还小，请确认';w.className='warn'}else w.textContent=''};
+ ['r_pd','r_pdpm','r_ed','r_edpm','r_km','r_amt','r_up','r_insd','r_disc','r_full','r_mon','r_mrate'].forEach(i=>$('#'+i).addEventListener('input',upd));
+ $('#r_paid').addEventListener('input',()=>{$('#r_full').checked=false});
+ $('#r_cus').addEventListener('change',()=>{const ph=custPhone(val('r_cus'));if(ph&&!val('r_tel'))$('#r_tel').value=ph});upd();
+}
+async function saveRent(cid,btn){
+ const c=S.cars.get(cid);if(!c)return;const bid=btn.dataset.b,bk=bid?S.bookings.get(bid):null;
+ if(activeOf(cid))return showErr('这辆车已经在出租中');
+ const cus=val('r_cus'),pd=val('r_pd'),ed=val('r_ed'),k=val('r_km');
+ if(!cus)return showErr('请填写客户姓名');
+ if(!okDate(pd)||!okDate(ed))return showErr('请填写取车日期和预计还车日期');
+ if(diff(pd,ed)<0)return showErr('预计还车日期不能早于取车日期');
+ if(k===''||N(k)<0)return showErr('请填写出租时的车辆里程');
+ if(val('r_amt')==='')return showErr('请填写租金金额');
+ const pr=calcPrice('r_',pd,ed);if(pr.err)return showErr(pr.err);
+ if(N(val('r_paid'))<0)return showErr('已收金额不能为负数');
+ const xb=exBlockRead('r_');if(xb.err)return showErr(xb.err);
+ const r={id:uid(),carId:cid,customer:cus,phone:val('r_tel'),pickupDate:pd,pickupPm:isPm('r_pd'),expectedReturn:ed,expectedPm:isPm('r_ed'),pickupMileage:N(k),unitPrice:pr.unitPrice,priceDays:pr.priceDays,insurance:pr.insurance,insDays:Math.max(0,Math.round(N(val('r_insd')))),discount:pr.discount,listPrice:pr.listPrice,rentAmount:pr.total,paidAmount:N(val('r_paid')),deposit:N(val('r_dep')),note:val('r_note'),returned:false,createdAt:Date.now(),...readType('r_')};if(bk)r.bookingId=bk.id;
+ btn.disabled=true;
+ let xt=0;
+ if(await run(async()=>{await put('rentals',r);if(N(k)!==N(c.mileage))await put('cars',{...c,mileage:N(k),updatedAt:Date.now()});if(bk)await put('bookings',{...bk,status:'converted',rentalId:r.id,convertedAt:Date.now()});xt=await exBlockSave(xb,pd,cid,r.id,'出租时记录');if(xt)toast((readType('r_').type==='charter'?'已登记包车：':'已登记出租：')+cus+'，支出 '+rmb(xt))},xb.items.length?'':(readType('r_').type==='charter'?'已登记包车：':'已登记出租：')+cus))closeModal();else btn.disabled=false;
+}
+
+/* ---------- 还车 ---------- */
+function retCalc(r,p){
+ const rd=val(p+'rd'),rk=val(p+'rk'),pk=p==='e_'?N(val('e_km')):N(r.pickupMileage),pdt=p==='e_'?val('e_pd'):r.pickupDate;
+ const rent=p==='e_'?r2(N(val('e_amt'))+N(val('e_ins'))-N(val('e_disc'))):N(val(p+'ra')),fee=N(val(p+'of'));let err='';
+ const all=document.getElementById(p+'all'),rcEl=document.getElementById(p+'rc');if(all&&all.checked&&rcEl)rcEl.value=r2(rent+fee);
+ const rc=N(val(p+'rc')),left=r2(rent+fee-rc);
+ if(rk!==''&&N(rk)<pk)err='还车里程（'+km(N(rk))+'）不能小于出租时里程（'+km(pk)+'），不能保存';
+ else if(okDate(rd)&&okDate(pdt)&&diff(pdt,rd)<0)err='实际还车日期不能早于取车日期';
+ const drive=rk===''?null:N(rk)-pk,days=okDate(rd)&&okDate(pdt)?billDays(pdt,rd,isPm(p+'rd'),p==='e_'?isPm('e_pd'):!!r.pickupPm):null;
+ const box=$('#'+p+'calc');if(box)box.innerHTML=`<div><span>本次行驶里程</span><b class="num">${drive==null?'—':km(drive)}</b></div><div><span>出租天数</span><b class="num">${days==null?'—':days+' 天'}</b></div><div class="tot"><span>本次总收入</span><b class="num">${money(rent+fee)}</b></div><div><span>已收</span><b class="num">${money(rc)}</b></div><div class="${left>0?'owe':''}"><span>${left>0?'还没收到':left<0?'多收':'未收'}</span><b class="num">${money(Math.abs(left))}</b></div>`;
+ if(!err&&rc<0)err='已收金额不能为负数';
+ showErr(err);return err;
+}
+const retFields=(p,r)=>{const rc=`<div class="f"><span>累计已收金额（含取车时已收）</span><input id="${p}rc" type="number" ${numA} value="${esc(r.returned?(r.received??rIncome(r)):N(r.paidAmount))}"><label class="pmchk"><input type="checkbox" id="${p}all">已全部收齐</label></div>`;
+ const adj=`${p==='e_'?'':fld(p+'ra','最终租金（含保险）','number',r.rentAmount,numA)}${fld(p+'of','其他费用','number',r.returned?r.otherFees:0,numA+' placeholder="如油费、清洁费、超时费"')}<label class="f full"><span>还车备注</span><textarea id="${p}rn" rows="2" maxlength="300">${esc(r.returnNote)}</textarea></label>`;
+ const top=`${dateFld(p+'rd','实际还车日期 *',r.returnDate||today(),r.returned?r.returnPm:!!r.expectedPm)}${fld(p+'rk','还车时车辆里程（km）*','number',r.returnMileage??'',numA)}`;
+ return p==='t_'?`${top}${rc}<div class="f"></div>${moreBox('t_more','调整租金、其他费用、还车备注',adj,false)}`:`${top}${adj.replace('<label class="f full"><span>还车备注','<div class="f"></div>'+rc+'<div class="f"></div><label class="f full"><span>还车备注')}`};
+function returnForm(cid){
+ const c=S.cars.get(cid),r=activeOf(cid);if(!c||!r)return;
+ const body=`<div class="info"><div><span>车辆</span><b>${esc(c.name)}</b></div><div><span>客户</span><b>${esc(r.customer)}</b></div><div><span>取车日期</span><b class="num">${esc(r.pickupDate)}</b></div><div><span>出租时里程</span><b class="num">${km(r.pickupMileage)}</b></div><div><span>应收 / 已收</span><b class="num">${money(r.rentAmount)} / ${money(r.paidAmount)}</b>${priceTag(r)}</div></div>
+ <div class="fg">${retFields('t_',r)}</div><div class="calc" id="t_calc"></div>
+ ${N(r.deposit)>0?`<div class="depbox"><label class="pmchk" style="font-size:15px;color:var(--ink);font-weight:600"><input type="checkbox" id="t_depnow">现在退押金（押金 ${money(r.deposit)}）</label><div class="fg" id="t_depf" hidden style="margin-top:10px">${depFields('t_',r)}</div><p class="muted" id="t_deplater" style="margin:6px 0 0">不勾的话，还车后会提醒你这笔押金还没退。</p></div>`:''}
+ ${exBlock('t_','同时记一笔支出（接车打车、加油、洗车等）')}
+ <div class="err" id="err" hidden></div>`;
+ openModal('还车登记',body,`<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="saveret" data-id="${esc(r.id)}">完成还车</button>`);
+ ['t_rd','t_rdpm','t_rk','t_ra','t_of','t_rc','t_all'].forEach(i=>$('#'+i).addEventListener('input',()=>retCalc(r,'t_')));retCalc(r,'t_');exBlockInit('t_','送车/接车打车');
+ const dn=$('#t_depnow');if(dn){const u=()=>{$('#t_depf').hidden=!dn.checked;$('#t_deplater').hidden=dn.checked;if(dn.checked)depCalc('t_',r)};dn.addEventListener('change',u);$('#t_dr').addEventListener('input',()=>depCalc('t_',r))}
+}
+async function saveRet(rid,btn){
+ const r=S.rentals.get(rid);if(!r)return;const c=S.cars.get(r.carId);
+ if(!okDate(val('t_rd')))return showErr('请填写实际还车日期');
+ if(val('t_rk')==='')return showErr('请填写还车时的车辆里程');
+ if(retCalc(r,'t_'))return;
+ const xb=exBlockRead('t_');if(xb.err)return showErr(xb.err);
+ const dn=$('#t_depnow');let dep={};if(dn&&dn.checked){const e=depCalc('t_',r);if(e)return showErr(e);dep=depData('t_',r);if(dep.depositDeduct>0&&!dep.depositReason)return showErr('押金有扣款，请填写扣款原因')}
+ const fin=N(val('t_ra')),adj=fin!==N(r.rentAmount)?{rentAmount:fin,listPrice:Math.max(0,r2(fin-N(r.insurance)+N(r.discount)))}:{};
+ const nr={...r,...adj,returned:true,returnDate:val('t_rd'),returnPm:isPm('t_rd'),returnMileage:N(val('t_rk')),actualRent:N(val('t_ra')),otherFees:N(val('t_of')),received:N(val('t_rc')),returnNote:val('t_rn'),returnedAt:Date.now(),...dep};
+ btn.disabled=true;
+ if(await run(async()=>{await put('rentals',nr);if(c)await put('cars',{...c,mileage:nr.returnMileage,updatedAt:Date.now()});await exBlockSave(xb,nr.returnDate,nr.carId,nr.id,'还车时记录')},'还车完成，本次行驶 '+km(nr.returnMileage-nr.pickupMileage)+(owe(nr)>0?'，还有 '+(S.settings.currency||'')+owe(nr)+' 没收':'')+(depHeld(nr)?'，押金待退':'')))closeModal();else btn.disabled=false;
+}
+
+
+
+
+
+
+/* ---------- 押金 ---------- */
+const DEP_REASONS=['油费','清洁费','违章罚款','刮擦/损坏','超时','超里程'];
+function depFields(p,r){const d=N(r.deposit),ref=r.depositStatus==='refunded'?N(r.depositRefund):d;
+ return `${fld(p+'dd','退还日期','date',r.depositDate||today())}${fld(p+'dr','退还金额 *','number',ref,numA)}
+ <label class="f full"><span>扣款原因 · 有扣款时填写</span><input id="${p}dw" maxlength="120" value="${esc(r.depositReason)}" placeholder="点下面的常用原因，或自己填写"><div class="quick" style="margin-top:6px">${DEP_REASONS.map(x=>`<button type="button" class="chip" data-act="depchip" data-p="${p}" data-v="${x}">${x}</button>`).join('')}</div></label>
+ <div class="psum full" id="${p}dsum"></div>`}
+function depCalc(p,r){const d=N(r.deposit),ref=N(val(p+'dr')),k=r2(d-ref);const el=$('#'+p+'dsum');
+ if(el)el.innerHTML=`<div class="pl"><span>押金</span><b class="num">${money(d)}</b></div><div class="pl"><span>退还</span><b class="num">${money(ref)}</b></div><div class="pl tt"><span>扣款${k>0?'（计入这单收入）':''}</span><b class="num" style="color:${k>0?'var(--busy)':'var(--ok)'}">${money(Math.max(0,k))}</b></div>`;
+ return ref<0?'退还金额不能为负数':ref>d?'退还金额不能超过押金 '+money(d).replace(/<[^>]+>/g,''):''}
+const depData=(p,r)=>{const d=N(r.deposit),ref=N(val(p+'dr'));return {depositStatus:'refunded',depositRefund:ref,depositDeduct:Math.max(0,r2(d-ref)),depositReason:d-ref>0?val(p+'dw'):'',depositDate:okDate(val(p+'dd'))?val(p+'dd'):today()}};
+function depForm(rid){
+ const r=S.rentals.get(rid);if(!r)return;const c=S.cars.get(r.carId);
+ const body=`<div class="info"><div><span>客户</span><b>${esc(r.customer)}${typeTag(r)}</b>${r.phone?`<span class="when">${esc(r.phone)}</span>`:''}</div><div><span>车辆</span><b>${c?esc(c.name):'—'}</b></div><div><span>还车日期</span><b class="num">${esc(r.returnDate||'未还车')}</b></div><div><span>押金</span><b class="num">${money(r.deposit)}</b></div></div>
+ <div class="fg">${depFields('d_',r)}</div><div class="err" id="err" hidden></div>`;
+ openModal(r.depositStatus==='refunded'?'修改退押金':'退押金',body,`${r.depositStatus==='refunded'?`<button class="btn dng ghost" data-act="undodep" data-id="${esc(rid)}">改回未退</button>`:''}<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="savedep" data-id="${esc(rid)}">确认退押金</button>`);
+ const u=()=>showErr(depCalc('d_',r));$('#d_dr').addEventListener('input',u);u();
+}
+async function saveDep(rid,btn){const r=S.rentals.get(rid);if(!r)return;const e=depCalc('d_',r);if(e)return showErr(e);
+ const nr={...r,...depData('d_',r)};if(nr.depositDeduct>0&&!nr.depositReason)return showErr('有扣款，请填写扣款原因');
+ btn.disabled=true;if(await run(()=>put('rentals',nr),nr.depositDeduct>0?'押金已退 '+(S.settings.currency||'')+nr.depositRefund+'，扣 '+(S.settings.currency||'')+nr.depositDeduct:'押金已全额退还'))closeModal();else btn.disabled=false}
+async function undoDep(rid){const r=S.rentals.get(rid);if(!r)return;if(!await ask('把这单押金改回「未退」？扣款会从收入中去掉。','改回未退',true))return;
+ const nr={...r,depositStatus:'held',depositRefund:0,depositDeduct:0,depositReason:'',depositDate:''};await run(()=>put('rentals',nr),'已改回未退');closeModal()}
+const depLine=r=>N(r.deposit)>0?(r.depositStatus==='refunded'?`<span class="when" style="color:var(--ok)">押金 ${money(r.deposit)} 已退 ${money(r.depositRefund)}${N(r.depositDeduct)?`，扣 ${money(r.depositDeduct)}${r.depositReason?'（'+esc(r.depositReason)+'）':''}`:''}</span>`:`<span class="when hot">押金 ${money(r.deposit)} ${r.returned?'待退':'（未退）'}</span>`):'';
+
+/* ---------- 收款 ---------- */
+function payForm(rid){
+ const r=S.rentals.get(rid);if(!r)return;const c=S.cars.get(r.carId),o=owe(r)||Math.max(0,rIncome(r)-rPaid(r));
+ const body=`<div class="info"><div><span>客户</span><b>${esc(r.customer)}${typeTag(r)}</b>${r.phone?`<span class="when">${esc(r.phone)}</span>`:''}</div><div><span>车辆</span><b>${c?esc(c.name):'—'}</b></div><div><span>租期</span><b class="num">${esc(r.pickupDate)} 至 ${esc(r.returned?r.returnDate:r.expectedReturn)}</b></div></div>
+ <div class="calc"><div><span>应收合计</span><b class="num">${money(rIncome(r))}</b></div><div><span>已收</span><b class="num">${money(rPaid(r))}</b></div><div class="owe"><span>还没收到</span><b class="num">${money(o)}</b></div></div>
+ <div class="fg" style="margin-top:16px">${fld('p_amt','这次收到多少 *','number',o||'',numA)}${fld('p_date','收款日期','date',today())}</div><div class="err" id="err" hidden></div>`;
+ openModal('登记收款',body,`<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="savepay" data-id="${esc(rid)}">确认收款</button>`);
+}
+async function savePay(rid,btn){
+ const r=S.rentals.get(rid);if(!r)return;const a=N(val('p_amt'));
+ if(!(a>0))return showErr('请填写收到的金额');
+ const pays=[...(Array.isArray(r.payments)?r.payments:[]),{date:okDate(val('p_date'))?val('p_date'):today(),amount:a}];
+ const nr=r.returned?{...r,received:r2(rPaid(r)+a),payments:pays}:{...r,paidAmount:r2(N(r.paidAmount)+a),payments:pays};
+ btn.disabled=true;
+ if(await run(()=>put('rentals',nr),owe(nr)>0?'已收款，还差 '+(S.settings.currency||'')+owe(nr):'已收齐：'+r.customer))closeModal();else btn.disabled=false;
+}
+
+
+
+/* ---------- 出租/还车时顺手记支出 ---------- */
+function exBlock(p,label){return `<div class="depbox"><label class="pmchk" style="font-size:15px;color:var(--ink);font-weight:600"><input type="checkbox" id="${p}xon">${label}</label><div id="${p}xbox" hidden style="margin-top:10px"><div id="${p}xrows" class="xrows"></div><button type="button" class="btn" style="min-height:36px;font-size:13px;margin-top:8px" data-act="xaddrow" data-p="${p}">＋ 再加一笔</button><div class="fg" style="margin-top:10px"><label class="f" id="${p}xratew"><span>汇率：1 人民币 = ? 埃及镑</span><input id="${p}xrate" type="number" ${numA} value="${esc(S.settings.egpRate||'')}"></label><div class="psum" id="${p}xsum" style="grid-column:auto;align-self:end"></div></div></div></div>`}
+const exRowHtml=cat=>{const cur=S.settings.exCur||'EGP';return `<div class="xrow"><select class="xcat" aria-label="类别">${EX_CATS.map(k=>`<option ${k===cat?'selected':''}>${k}</option>`).join('')}</select><input class="xamt" type="number" ${numA} placeholder="金额" aria-label="金额"><select class="xcur" aria-label="币种"><option value="EGP" ${cur==='EGP'?'selected':''}>埃及镑</option><option value="CNY" ${cur==='CNY'?'selected':''}>人民币</option></select><button type="button" class="x xdel" data-act="xdelrow" data-p="${p_cur}" aria-label="删除这一笔">×</button></div>`};
+let p_cur='';
+function exRows(p){return [...document.querySelectorAll('#'+p+'xrows .xrow')].map(r=>({cat:r.querySelector('.xcat').value,amount:N(r.querySelector('.xamt').value),cur:r.querySelector('.xcur').value}))}
+function exBlockCalc(p){const box=$('#'+p+'xsum');if(!box)return;const rs=exRows(p).filter(x=>x.amount>0),rate=N(val(p+'xrate')),eg=exRows(p).some(x=>x.cur==='EGP');$('#'+p+'xratew').hidden=!eg;
+ const t=rs.reduce((a,x)=>a+(x.cur==='EGP'?(rate>0?x.amount/rate:0):x.amount),0);box.innerHTML=`<div class="pl tt"><span>合计折合人民币</span><b class="num">${eg&&!(rate>0)&&rs.some(x=>x.cur==='EGP')?'填写汇率后计算':rmb(r2(t))}</b></div>`}
+function exBlockInit(p,cat){const on=$('#'+p+'xon');if(!on)return;const box=$('#'+p+'xbox'),rows=$('#'+p+'xrows');
+ on.addEventListener('change',()=>{box.hidden=!on.checked;if(on.checked&&!rows.children.length){p_cur=p;rows.insertAdjacentHTML('beforeend',exRowHtml(cat));const a=rows.querySelector('.xamt');if(a)a.focus()}exBlockCalc(p)});
+ box.addEventListener('input',()=>exBlockCalc(p));box.addEventListener('change',()=>exBlockCalc(p))}
+function exBlockRead(p){const on=$('#'+p+'xon');if(!on||!on.checked)return {items:[]};const rate=N(val(p+'xrate')),items=exRows(p).filter(x=>x.amount>0);
+ if(items.some(x=>x.amount<0))return {err:'支出金额不能为负数'};if(items.some(x=>x.cur==='EGP')&&!(rate>0))return {err:'支出里有埃及镑，请填写汇率'};return {items,rate}}
+async function exBlockSave(xb,date,carId,rentalId,note){if(!xb.items||!xb.items.length)return 0;let t=0;
+ for(const x of xb.items){const e={id:uid(),date,carId,rentalId,cat:x.cat,amount:x.amount,cur:x.cur,rate:x.cur==='EGP'?xb.rate:1,rmb:x.cur==='EGP'?r2(x.amount/xb.rate):x.amount,note,createdAt:Date.now(),updatedAt:Date.now()};t+=e.rmb;await put('expenses',e)}
+ const last=xb.items[xb.items.length-1].cur;let ch=false;if(xb.items.some(x=>x.cur==='EGP')&&S.settings.egpRate!==xb.rate){S.settings.egpRate=xb.rate;ch=true}if(S.settings.exCur!==last){S.settings.exCur=last;ch=true}if(ch)await saveSettings();return r2(t)}
+
+/* ---------- 其他支出 ---------- */
+const EX_CATS=['加油','洗车','送车/接车打车','停车费','过路费','罚款','其他'];
+const exMonth=ym=>exps().filter(x=>String(x.date).slice(0,7)===ym);
+const exCarMonth=(cid,ym)=>exMonth(ym).filter(x=>x.carId===cid).reduce((t,x)=>t+N(x.rmb),0);
+const exAmt=x=>x.cur==='CNY'?rmb(x.amount):egp(x.amount);
+function renderExpenses(){
+ const xs=exMonth(month).sort((a,b)=>String(b.date).localeCompare(String(a.date))||b.createdAt-a.createdAt);
+ const tot=xs.reduce((t,x)=>t+N(x.rmb),0),mt=maints().filter(m=>String(m.date).slice(0,7)===month).reduce((t,m)=>t+N(m.rmb),0);
+ const inc=cars().reduce((t,c)=>t+carMonth(c.id,month).inc,0),isRmb=['¥','￥','元','RMB','CNY'].includes(String(S.settings.currency||'').trim());
+ $('#extiles').style.gridTemplateColumns='repeat(2,minmax(0,1fr))';
+ $('#extiles').innerHTML=`<div><span>当月其他支出（人民币）· ${xs.length} 笔</span><b class="num" style="color:var(--busy)">${rmb(tot)}</b></div><div><span>当月支出合计（含保养）</span><b class="num">${rmb(tot+mt)}</b></div>`;
+ const by={};xs.forEach(x=>by[x.cat]=(by[x.cat]||0)+N(x.rmb));
+ $('#excats').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<span class="chip" style="cursor:default">${esc(k)}<i class="num">${rmb(v)}</i></span>`).join('');
+ $('#exlist').innerHTML=xs.length?`<table class="stack"><thead><tr><th>日期</th><th>类别</th><th>车辆 / 订单</th><th class="r">金额</th><th class="r">汇率</th><th class="r">人民币</th><th></th></tr></thead><tbody>${xs.map(exRow).join('')}</tbody></table>`:'<p class="muted">这个月还没有记录其他支出。</p>';
+}
+function exRow(x){const c=S.cars.get(x.carId),r=x.rentalId?S.rentals.get(x.rentalId):null;
+ return `<tr><td class="num">${esc(x.date)}</td><td><b>${esc(x.cat)}</b>${x.note?`<span class="when">${esc(x.note)}</span>`:''}</td><td>${c?esc(c.name):x.carId?'<span class="muted">已删除车辆</span>':'<span class="muted">不指定车辆</span>'}${r?`<span class="when">订单：${esc(r.customer)} ${md(r.pickupDate)}</span>`:''}</td><td class="r num">${exAmt(x)}</td><td class="r num">${x.cur==='CNY'?'—':'1:'+fmt2(x.rate)}</td><td class="r num"><b>${rmb(x.rmb)}</b></td><td><div class="tact"><button class="btn" data-act="editexp" data-id="${esc(x.id)}">修改</button><button class="btn dng" data-act="delexp" data-id="${esc(x.id)}">删除</button></div></td></tr>`}
+let exFrom=null;
+function expForm(cid,xid,preCat){
+ const x=xid?S.expenses.get(xid):null;cid=x?x.carId:(cid||'');exFrom=S.hist||null;
+ const cur=x?x.cur:(S.settings.exCur||'EGP'),rate=x&&x.cur==='EGP'?x.rate:(S.settings.egpRate||'');
+ const copts=`<option value="">不指定车辆</option>`+cars().sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh')).map(c=>`<option value="${esc(c.id)}" ${c.id===cid?'selected':''}>${esc(c.name)}</option>`).join('');
+ const body=`<div class="fg">${fld('x_date','日期 *','date',x?.date||today())}<label class="f"><span>车辆 · 选填</span><select id="x_car">${copts}</select></label>
+ <label class="f full"><span>关联订单 · 选填</span><select id="x_r"></select></label>
+ <div class="f full"><span>类别 *</span><div class="quick" id="x_cats" style="margin:0">${EX_CATS.map(k=>`<button type="button" class="chip" data-act="xcat" data-v="${k}" aria-pressed="${(x?x.cat:(preCat||'加油'))===k}">${k}</button>`).join('')}</div><input id="x_cat" maxlength="30" value="${esc(x?x.cat:(preCat||'加油'))}" style="margin-top:8px" aria-label="类别"></div>
+ ${fld('x_amt','金额 *','number',x?x.amount:'',numA)}
+ <label class="f"><span>币种</span><select id="x_cur"><option value="EGP" ${cur==='EGP'?'selected':''}>埃及镑 E£</option><option value="CNY" ${cur==='CNY'?'selected':''}>人民币 ¥</option></select></label>
+ <label class="f" id="x_ratew"><span>汇率：1 人民币 = ? 埃及镑 *</span><input id="x_rate" type="number" ${numA} value="${esc(rate)}" placeholder="例如 6.9"></label>
+ <div class="psum full" id="x_sum"></div>
+ <label class="f full"><span>备注 · 选填</span><input id="x_note" maxlength="200" value="${esc(x?.note)}"></label></div><div class="err" id="err" hidden></div>`;
+ openModal(x?'修改支出':'记一笔支出',body,`<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="saveexp" data-id="${x?esc(x.id):''}">保存</button>`);
+ const fillR=()=>{const c=val('x_car'),rs=c?rentalsOf(c).sort((a,b)=>String(b.pickupDate).localeCompare(String(a.pickupDate))).slice(0,15):[];$('#x_r').innerHTML=`<option value="">不关联订单</option>`+rs.map(r=>`<option value="${esc(r.id)}" ${x&&x.rentalId===r.id?'selected':''}>${esc(r.customer)} · ${esc(r.pickupDate)}${r.returned?'':'（出租中）'}</option>`).join('');$('#x_r').disabled=!c;if(!x&&c){const a=activeOf(c);if(a)$('#x_r').value=a.id}};
+ const calc=()=>{const eg=val('x_cur')==='EGP';$('#x_ratew').hidden=!eg;const a=N(val('x_amt')),r=N(val('x_rate'));$('#x_sum').innerHTML=`<div class="pl tt"><span>折合人民币</span><b class="num">${eg?(r>0?rmb(r2(a/r)):'填写汇率后自动计算'):rmb(a)}</b></div>`};
+ $('#x_car').addEventListener('change',fillR);['x_amt','x_rate','x_cur'].forEach(i=>$('#'+i).addEventListener('input',calc));$('#x_cur').addEventListener('change',calc);fillR();calc();
+}
+async function saveExp(xid,btn){
+ const old=xid?S.expenses.get(xid):null,d=val('x_date'),cat=val('x_cat'),a=val('x_amt'),cur=val('x_cur'),rate=N(val('x_rate'));
+ if(!okDate(d))return showErr('请填写日期');if(!cat)return showErr('请选择或填写类别');
+ if(a===''||N(a)<0)return showErr('请填写金额');if(cur==='EGP'&&!(rate>0))return showErr('请填写汇率（1 人民币等于多少埃及镑）');
+ const x={...(old||{}),id:xid||uid(),date:d,carId:val('x_car'),rentalId:val('x_car')?val('x_r'):'',cat,amount:N(a),cur,rate:cur==='EGP'?rate:1,rmb:cur==='EGP'?r2(N(a)/rate):N(a),note:val('x_note'),createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};
+ btn.disabled=true;
+ const ok=await run(async()=>{await put('expenses',x);let ch=false;if(cur==='EGP'&&S.settings.egpRate!==rate){S.settings.egpRate=rate;ch=true}if(S.settings.exCur!==cur){S.settings.exCur=cur;ch=true}if(ch)await saveSettings()},'已记录：'+cat+' '+rmb(x.rmb));
+ if(ok){if(exFrom)renderHistory(exFrom);else closeModal()}else btn.disabled=false;
+}
+async function delExp(xid){const x=S.expenses.get(xid);if(!x)return;if(!await ask(`删除 ${x.date} 的「${x.cat}」支出（${rmb(x.rmb)}）？无法撤销。`,'删除',true))return;await run(()=>del('expenses',xid),'支出已删除')}
+async function exportExpCSV(){
+ const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const head=['日期','类别','车辆','关联订单','金额','币种','汇率（1人民币=埃及镑）','人民币','备注'];
+ const rows=exps().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(x=>{const r=x.rentalId?S.rentals.get(x.rentalId):null;return [x.date,x.cat,(S.cars.get(x.carId)||{}).name||'',r?r.customer+' '+r.pickupDate:'',x.amount,x.cur==='CNY'?'人民币':'埃及镑',x.cur==='CNY'?'':x.rate,x.rmb,x.note]});
+ const csv='\ufeff'+[head,...rows].map(x=>x.map(q).join(',')).join('\r\n');
+ if(await saveFile('其他支出-'+today()+'.csv',new Blob([csv],{type:'text/csv'})))toast('其他支出已导出');
+}
+
+/* ---------- 保养 ---------- */
+const MT_ITEMS=['机油','机滤','空滤','空调滤','刹车片','轮胎','电瓶','雨刮','洗车','维修'];
+function maintSection(c){const ms=maintOf(c.id);const te=ms.reduce((t,m)=>t+N(m.egp),0),tr=ms.reduce((t,m)=>t+N(m.rmb),0);const k=nextSvc(c);
+ return `<div class="mthead"><h3>保养记录</h3>${ms.length?`<span class="muted">共 ${ms.length} 次 · 累计 ${egp(te)} ≈ <b>${rmb(tr)}</b></span>`:''}<button class="btn" data-act="addmt" data-id="${esc(c.id)}">＋ 添加保养</button></div>
+ ${k!=null?`<p class="muted" style="margin:0 0 8px">${k<0?'<b style="color:var(--busy)">已超过下次保养里程 '+km(-k)+'</b>':'距下次保养还有 <b>'+km(k)+'</b>'}</p>`:''}
+ ${ms.length?`<table class="stack"><thead><tr><th>日期</th><th class="r">里程</th><th>保养项目</th><th class="r">埃及镑</th><th class="r">汇率</th><th class="r">人民币</th><th></th></tr></thead><tbody>${ms.map(m=>`<tr><td class="num">${esc(m.date)}</td><td class="r num">${N(m.mileage)?km(m.mileage):''}</td><td><b>${esc(m.items)}</b>${m.shop?`<br><span class="muted">${esc(m.shop)}</span>`:''}${m.note?`<br><span class="muted">${esc(m.note)}</span>`:''}${N(m.nextMileage)?`<span class="when">下次保养 ${km(m.nextMileage)}</span>`:''}</td><td class="r num">${egp(m.egp)}</td><td class="r num">1:${fmt2(m.rate)}</td><td class="r num"><b>${rmb(m.rmb)}</b></td><td><div class="tact"><button class="btn" data-act="editmt" data-id="${esc(m.id)}">修改</button><button class="btn dng" data-act="delmt" data-id="${esc(m.id)}">删除</button></div></td></tr>`).join('')}</tbody></table>`:'<p class="muted">还没有保养记录。</p>'}`}
+let mtFrom=null;
+function maintForm(cid,mid){
+ const m=mid?S.maint.get(mid):null;cid=m?m.carId:cid;const c=S.cars.get(cid);if(!c)return;mtFrom=S.hist?cid:null;
+ const rate=m?m.rate:(S.settings.egpRate||'');
+ const body=`<div class="info"><div><span>车辆</span><b>${esc(c.name)}</b></div><div><span>当前里程</span><b class="num">${km(c.mileage)}</b></div></div>
+ <div class="fg">${fld('m_date','保养日期 *','date',m?.date||today())}${fld('m_km','保养时里程（km）','number',m?m.mileage:c.mileage,numA)}
+ <label class="f full"><span>保养项目 *</span><input id="m_items" maxlength="120" value="${esc(m?.items)}" placeholder="点下面的常用项目，或自己填写"><div class="quick" style="margin-top:6px">${MT_ITEMS.map(x=>`<button type="button" class="chip" data-act="mtchip" data-v="${x}">${x}</button>`).join('')}</div></label>
+ ${fld('m_shop','保养店 / 地点 · 选填','text',m?.shop,'maxlength="60"',true)}
+ ${fld('m_egp','付款金额（埃及镑）*','number',m?m.egp:'',numA)}
+ <label class="f"><span>汇率：1 人民币 = ? 埃及镑 *</span><input id="m_rate" type="number" ${numA} value="${esc(rate)}" placeholder="例如 6.9"><small>会记住这次填的汇率，下次自动带入</small></label>
+ <div class="psum full" id="m_sum"></div>
+ <label class="f"><span>下次保养里程 · 选填</span><input id="m_next" type="number" ${numA} value="${m&&N(m.nextMileage)?esc(m.nextMileage):''}" placeholder="例如 当前里程 + 5000"><small>到达前 500 km，车辆卡片会提醒</small></label>
+ <label class="f"><span>备注 · 选填</span><input id="m_note" maxlength="200" value="${esc(m?.note)}"></label></div><div class="err" id="err" hidden></div>`;
+ openModal(m?'修改保养记录':'添加保养记录',body,`<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="savemt" data-id="${m?esc(m.id):''}" data-c="${esc(cid)}">保存</button>`);
+ const calc=()=>{const e=N(val('m_egp')),r=N(val('m_rate'));$('#m_sum').innerHTML=`<div class="pl"><span>付款</span><b class="num">${egp(e)}</b></div><div class="pl"><span>汇率</span><b class="num">${r>0?'1 人民币 = '+fmt2(r)+' 埃及镑':'—'}</b></div><div class="pl tt"><span>折合人民币</span><b class="num">${r>0?rmb(Math.round(e/r*100)/100):'填写汇率后自动计算'}</b></div>`};
+ ['m_egp','m_rate'].forEach(i=>$('#'+i).addEventListener('input',calc));calc();
+}
+async function saveMaint(mid,btn){
+ const cid=btn.dataset.c,c=S.cars.get(cid);if(!c)return;const old=mid?S.maint.get(mid):null;
+ const d=val('m_date'),items=val('m_items'),e=val('m_egp'),r=N(val('m_rate')),kmv=val('m_km');
+ if(!okDate(d))return showErr('请填写保养日期');
+ if(!items)return showErr('请填写保养项目');
+ if(e===''||N(e)<0)return showErr('请填写付款金额（埃及镑）');
+ if(!(r>0))return showErr('请填写汇率（1 人民币等于多少埃及镑）');
+ const m={...(old||{}),id:mid||uid(),carId:cid,date:d,mileage:N(kmv),items,shop:val('m_shop'),egp:N(e),rate:r,rmb:Math.round(N(e)/r*100)/100,nextMileage:N(val('m_next')),note:val('m_note'),createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};
+ btn.disabled=true;
+ const ok=await run(async()=>{await put('maint',m);
+  if(N(kmv)>N(c.mileage)&&!activeOf(cid))await put('cars',{...c,mileage:N(kmv),updatedAt:Date.now()});
+  if(S.settings.egpRate!==r){S.settings.egpRate=r;await saveSettings()}},'保养记录已保存：'+rmb(m.rmb));
+ if(ok){if(mtFrom)renderHistory(mtFrom);else closeModal()}else btn.disabled=false;
+}
+async function delMaint(mid){const m=S.maint.get(mid);if(!m)return;
+ if(!await ask(`删除 ${m.date} 的保养记录（${m.items}，${egp(m.egp)}）？无法撤销。`,'删除',true))return;
+ await run(()=>del('maint',mid),'保养记录已删除');}
+
+/* ---------- 空车查询 ---------- */
+function carBusy(c){const out=[],a=activeOf(c.id),t=today();
+ if(a){const late=a.expectedReturn<t;out.push({k:'r',iv:span(a.pickupDate,late?addDays(t,1):effEnd(a.expectedReturn,a.expectedPm)),t:'出租中：'+a.customer+'，预计 '+a.expectedReturn+pmT(a.expectedPm)+' 还车'+(late?'（已逾期）':'')})}
+ pendingOf(c.id).forEach(b=>out.push({k:'b',iv:span(b.startDate,bEnd(b)),t:'已预约：'+b.customer+'，'+md(b.startDate)+' 至 '+md(b.endDate)+pmT(b.endPm)}));
+ return out}
+function availOf(c,s,e){const q=span(s,effEnd(e,aPm)),bs=carBusy(c);
+ if(c.status==='maint'&&!activeOf(c.id))return {ok:false,off:true,why:['维修或暂停出租中'+(c.note?'：'+c.note:'')]};
+ const cf=bs.filter(x=>hit(q,x.iv));if(cf.length)return {ok:false,why:cf.map(x=>x.t)};
+ return {ok:true,why:bs.filter(x=>x.iv[1]===q[0]||x.iv[0]===q[1]).map(x=>(x.iv[1]===q[0]?'当天交接，前一单 ':'还车当天有下一单，')+x.t)}}
+function renderAvail(){
+ const s=$('#a_s'),e=$('#a_e');if(document.activeElement!==s)s.value=aS;if(document.activeElement!==e)e.value=aE;
+ const n=Math.max(1,diff(aS,aE));$('#a_info').innerHTML=`共 <b>${billDays(aS,aE,aPm,aSpm)}</b> 天`;
+ const t=today();$('#a_quick').innerHTML=[['今天',t],['明天',addDays(t,1)],['后天',addDays(t,2)]].map(([l,d])=>`<button class="chip" data-act="aquick" data-d="${d}" aria-pressed="${aS===d}">${l}取车</button>`).join('')+[1,3,7,30].map(k=>`<button class="chip" data-act="alen" data-n="${k}" aria-pressed="${n===k}">租 ${k} 天</button>`).join('');
+ if(!S.ready){$('#a_res').innerHTML='<p class="muted" style="margin-top:16px">正在读取数据…</p>';$('#a_tl').innerHTML='';return}
+ if(!S.cars.size){$('#a_res').innerHTML='<p class="muted" style="margin-top:16px">还没有车辆。</p>';$('#a_tl').innerHTML='';return}
+ const list=cars().sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh')).map(c=>({c,...availOf(c,aS,aE)}));
+ const ok=list.filter(x=>x.ok),no=list.filter(x=>!x.ok);
+ const card=x=>{const p=safePhoto(x.c.photo),id=esc(x.c.id);return `<article class="ac ${x.ok?'':'no'}${x.off?' off':''}${x.ok&&aEx.has(x.c.id)?' skip':''}"><div class="at">${p?`<img src="${esc(p)}" alt="">`:CAR}</div><div class="ab"><b>${esc(x.c.name)}</b>${N(x.c.dailyRate)?`<span class="why">日租 ${money(x.c.dailyRate)}</span>`:''}${x.why.map(w=>`<span class="why${x.ok?' hand':''}">${esc(w)}</span>`).join('')}${x.ok&&aEx.has(x.c.id)?'<span class="why" style="color:var(--busy);font-weight:600">已屏蔽 · 复制结果时不包含</span>':''}
+  ${x.ok?`<div class="row">${aS===today()&&carState(x.c).k==='ok'?`<button class="btn pri" data-act="arent" data-id="${id}">立即出租</button>`:''}<button class="btn${aS===today()&&carState(x.c).k==='ok'?'':' pri'}" data-act="abook" data-id="${id}">登记预约</button><button class="btn" data-act="acopyone" data-id="${id}">复制这辆</button><button class="btn${aEx.has(x.c.id)?' pri':''}" data-act="aex" data-id="${id}">${aEx.has(x.c.id)?'取消屏蔽':'屏蔽'}</button></div>`:''}</div></article>`};
+ $('#a_res').innerHTML=`<div class="ahead"><b>${ok.length}</b>辆车可以租 <span>/ 共 ${list.length} 辆 · ${md(aS)} ${aSpm?'下午':'上午'}取车，${md(aE)} ${aPm?'下午':'上午'}还车</span><button class="btn" data-act="acopy">复制结果${ok.filter(x=>aEx.has(x.c.id)).length?'（不含 '+ok.filter(x=>aEx.has(x.c.id)).length+' 辆）':''}</button></div>
+  ${ok.length?`<div class="agrid">${ok.map(card).join('')}</div>`:'<p class="muted">这段时间没有空车，可以看看下面的日历，换个日期。</p>'}
+  ${no.length?`<h3 class="sub2">这段时间不能租（${no.length} 辆）</h3><div class="agrid">${no.map(card).join('')}</div>`:''}`;
+ // calendar
+ const st=aS<t?aS:t,len=Math.min(62,Math.max(21,diff(st,aE)+5)),days=[...Array(len)].map((_,i)=>addDays(st,i)),q=span(aS,effEnd(aE,aPm)),W='日一二三四五六';
+ const head=`<tr><th class="nm"></th>${days.map((d,i)=>{const dt=pd(d),wd=dt.getDay();return `<th class="${d===t?'td':wd===5||wd===6?'we':''}">${i===0||dt.getDate()===1?(dt.getMonth()+1)+'月<br>':'<br>'}${dt.getDate()}<br>${W[wd]}</th>`}).join('')}</tr>`;
+ const rows=list.map(x=>{const bs=carBusy(x.c),off=x.off;return `<tr><th class="nm" data-act="hist" data-id="${esc(x.c.id)}" title="${esc(x.c.name)}">${esc(x.c.name)}</th>${days.map(d=>{const b=bs.find(y=>d>=y.iv[0]&&d<y.iv[1]);const cls=(b?b.k:off&&d>=t?'g':'')+(d>=q[0]&&d<q[1]?' q':'');return `<td class="${cls}" title="${esc(md(d)+' '+(b?b.t:off&&d>=t?'维修/暂停':'空闲'))}"><i></i></td>`}).join('')}</tr>`}).join('');
+ $('#a_tl').innerHTML=`<table class="tl"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
+}
+function availText(one){const n=billDays(aS,aE,aPm,aSpm),cur=String(S.settings.currency||''),W='日一二三四五六',dl=(d,pm)=>{const x=pd(d);return (x.getMonth()+1)+'月'+x.getDate()+'日（周'+W[x.getDay()]+'）'+(pm?'下午':'上午')};
+ const ok=cars().sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh')).filter(c=>availOf(c,aS,aE).ok&&(one?c.id===one:!aEx.has(c.id)));
+ const line='━━━━━━━━━━';
+ const head=['【用车时间】','取车：'+dl(aS,aSpm),'还车：'+dl(aE,aPm),'共 '+n+' 天'].join('\n');
+ if(!ok.length)return head+'\n'+line+'\n抱歉，这段时间暂时没有空车';
+ const f=v=>cur+Number(v).toLocaleString('zh-CN',{maximumFractionDigits:2});
+ return head+'\n'+line+'\n'+(one?'【可租车辆】':'【可租车辆 · '+ok.length+' 辆】')+'\n\n'+ok.map((c,i)=>{const t=suggestAmt(c,aS,aE,aPm,aSpm),p=[];if(N(c.dailyRate))p.push('   日租 '+f(c.dailyRate));if(N(c.monthlyRate)&&n>=30)p.push('   月租 '+f(c.monthlyRate));if(t!=null&&t>0)p.push('   '+(N(c.dailyRate)&&Math.abs(N(c.dailyRate)*n-t)<.01?f(c.dailyRate)+' × '+n+' 天 = '+f(t):n+' 天合计 '+f(t)));if(!p.length)p.push('   价格面议');return (one?'':(i+1)+'. ')+c.name+(c.intro?'\n   '+String(c.intro).replace(/\n+/g,'\n   '):'')+'\n'+p.join('\n')}).join('\n\n')+'\n'+line+'\n'+(one?'需要的话回复一下，就可以帮您预留':'需要哪辆车，回复车名就可以帮您预留')}
+function availTextOld(){const n=billDays(aS,aE,aPm,aSpm),cur=String(S.settings.currency||'');
+ const ok=cars().sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh')).filter(c=>availOf(c,aS,aE).ok);
+ const head=aS+(aSpm?' 下午':' 上午')+'取车，'+aE+(aPm?' 下午':' 上午')+'还车，共 '+n+' 天';
+ if(!ok.length)return head+'\n这段时间没有空车';
+ const f=v=>cur+Number(v).toLocaleString('zh-CN',{maximumFractionDigits:2});
+ return head+'\n可租车辆（'+ok.length+' 辆）：\n'+ok.map((c,i)=>{const t=suggestAmt(c,aS,aE,aPm,aSpm),p=[];if(N(c.dailyRate))p.push('日租 '+f(c.dailyRate));if(N(c.monthlyRate)&&n>=30)p.push('月租 '+f(c.monthlyRate));if(t!=null&&t>0)p.push(n+' 天共 '+f(t));return (i+1)+'. '+c.name+(p.length?' · '+p.join(' · '):' · 价格面议')}).join('\n')}
+async function copyText(s){try{await navigator.clipboard.writeText(s);return true}catch(e){}
+ try{const ta=document.createElement('textarea');ta.value=s;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok}catch(e){return false}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act=acopyone]');if(b)copyAvail(b.dataset.id)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act=aex]');if(!b)return;const id=b.dataset.id;if(aEx.has(id))aEx.delete(id);else aEx.add(id);savePrefs();renderAvail();toast(aEx.has(id)?'已屏蔽，复制结果时不包含这辆车':'已取消屏蔽')});
+async function copyAvail(one){const s=availText(typeof one==='string'?one:undefined);if(await copyText(s)){toast('已复制，可以直接粘贴发给客人');return}
+ openModal('复制空车结果',`<p class="muted" style="margin:0 0 10px">这个浏览器不允许自动复制，请长按或全选下面的文字复制。</p><label class="f"><textarea id="acp" rows="8" readonly aria-label="空车结果">${esc(s)}</textarea></label>`,'<span class="sp"></span><button class="btn" data-act="close">关闭</button>');const ta=$('#acp');ta.focus();ta.select()}
+function setRange(s,e){if(!okDate(s))return;aS=s;aE=okDate(e)&&e>=s?e:addDays(s,1);renderAvail()}
+$('#a_s').addEventListener('change',()=>{const n=Math.max(1,diff(aS,aE));setRange($('#a_s').value,addDays($('#a_s').value||aS,n))});
+$('#a_e').addEventListener('change',()=>setRange(aS,$('#a_e').value));
+$('#a_epm').addEventListener('change',e=>{aPm=e.target.checked;renderAvail()});
+$('#a_spm').addEventListener('change',e=>{aSpm=e.target.checked;renderAvail()});
+$('#msel').addEventListener('change',e=>{month=e.target.value;renderIncome()});
+$('#omsel').addEventListener('change',e=>{month=e.target.value;oScope='month';renderOrdersView()});
+$('#bq').addEventListener('input',e=>{bQ=e.target.value.trim();renderBoard()});
+$('#oq').addEventListener('input',e=>{oQ=e.target.value.trim();renderOrders()});
+
+
+/* ---------- 车辆操作菜单 ---------- */
+function carMenu(cid){const c=S.cars.get(cid);if(!c)return;const s=carState(c),a=s.a,id=esc(cid);
+ const b=(act,label,extra='',sub='')=>`<button class="btn" data-act="${act}" data-id="${id}" ${extra}>${label}${sub?`<small>${sub}</small>`:''}</button>`;
+ const items=[a?`<button class="btn" data-act="editr" data-from="card" data-id="${esc(a.id)}">修改本单<small>租金、日期、押金</small></button>`:'',a?`<button class="btn" data-act="quoter" data-id="${esc(a.id)}">复制报价单<small>发给客户的总价</small></button>`:'',a&&N(a.paidAmount)<N(a.rentAmount)?`<button class="btn" data-act="pay" data-id="${esc(a.id)}">登记收款<small>还差 ${money(N(a.rentAmount)-N(a.paidAmount))}</small></button>`:'',
+  b('copyintro','复制车辆简介','','发给客户看'),b('addbk','新建预约'),b('addexp','记一笔支出','','加油、洗车、打车'),b('addmt','添加保养'),b('hist','查看记录','','出租、保养、支出'),b('edit','编辑车辆','','照片、名称、价格'),
+  !a?(c.status==='maint'?b('avail','恢复可以出租'):b('setoff','设为维修 / 暂停出租')):''].join('');
+ openModal(c.name,`<div class="menu">${items}</div>`,'');}
+
+function introText(c){const cur=String(S.settings.currency||''),f=v=>cur+Number(v).toLocaleString('zh-CN',{maximumFractionDigits:2}),p=[];if(N(c.dailyRate))p.push('日租 '+f(c.dailyRate));if(N(c.monthlyRate))p.push('月租 '+f(c.monthlyRate));return ['【'+c.name+'】',c.intro||'',p.join(' · ')].filter(Boolean).join('\n')}
+async function copyIntro(id){const c=S.cars.get(id);if(!c)return;const s=introText(c);
+ if(await copyText(s)){closeModal();toast(c.intro?'车辆简介已复制，可以直接发给客人':'已复制车名和价格；还没写简介，可在「编辑车辆」里添加');return}
+ openModal('复制车辆简介',`<p class="muted" style="margin:0 0 10px">这个浏览器不允许自动复制，请长按或全选下面的文字复制。</p><label class="f"><textarea id="acp" rows="6" readonly aria-label="车辆简介">${esc(s)}</textarea></label>`,'<span class="sp"></span><button class="btn" data-act="close">关闭</button>');const ta=$('#acp');ta.focus();ta.select()}
+
+/* ---------- 报价单 ---------- */
+const INS_DAY=70;
+function quoteText(o){const cur=String(S.settings.currency||''),f=v=>cur+Number(r2(v)).toLocaleString('zh-CN',{maximumFractionDigits:2}),W='日一二三四五六',dl=d=>{const x=pd(d);return (x.getMonth()+1)+'月'+x.getDate()+'日（周'+W[x.getDay()]+'）'};
+ if(o.charter){o={...o,ins:0,dep:0}}
+ const days=okDate(o.sd)&&okDate(o.ed)?billDays(o.sd,o.ed,o.pm,o.spm):0,line='━━━━━━━━━━',net=r2(o.list-o.disc-o.dj);
+ const u0=N(o.unit),u=u0>0&&days&&Math.abs(u0*days-o.list)<.01?u0:(days?r2(o.list/days):0),ex=days&&u>0&&Math.abs(u*days-o.list)<.005;
+ let rl=N(o.months)>0&&N(o.mrate)>0&&Math.abs(N(o.mrate)*N(o.months)-o.list)<.005?'租金：'+f(o.mrate)+' × '+o.months+' 个月 = '+f(o.list):ex?'租金：'+f(u)+' × '+days+' 天 = '+f(o.list):'租金'+(days?'（'+days+' 天）':'')+'：'+f(o.list);if(o.disc>0)rl+=' − 优惠 '+f(o.disc);if(o.dj>0)rl+=' − 定金 '+f(o.dj);if(o.disc>0||o.dj>0)rl+=' = '+f(net);
+ const parts=[['租金',net]];if(o.ins>0)parts.push(['保险',o.ins]);if(o.dep>0)parts.push(['押金',o.dep]);const tot=r2(parts.reduce((t,x)=>t+x[1],0));
+ const tl='总价（'+parts.map(x=>x[0]).join(' + ')+'）：'+(parts.length>1?parts.map(x=>f(x[1])).join(' + ')+' = ':'')+f(tot);
+ return ['您好，本次'+(o.charter?'包车':'租车')+'费用明细如下：',line,o.car?'车辆：'+o.car:'','取车日期：'+dl(o.sd)+(o.spm?'下午':'上午'),'还车日期：'+dl(o.ed)+(o.pm?'下午':'上午'),days?'租期：共 '+days+' 天':'',line,rl,o.charter?'':'保险：'+(o.ins>0?(days&&Math.abs(o.ins-days*INS_DAY)<.01?f(INS_DAY)+' × '+days+' 天 = ':'')+f(o.ins):'无'),o.charter?'':'押金：'+(o.dep>0?f(o.dep)+(o.dep>500?'\n   还车验车后退还 '+f(o.dep-500)+'\n   '+f(500)+' 为违章押金，一周内无违章退还':'（违章押金，一周内无违章退还）'):'无'),o.charter?'':line,o.charter?'':tl].filter(Boolean).join('\n')}
+async function copyQuote(s,keep){if(await copyText(s)){if(!keep)closeModal();toast('报价单已复制，可以直接粘贴发给客人');return}
+ const h=`<p class="muted" style="margin:0 0 10px">这个浏览器不允许自动复制，请长按或全选下面的文字复制。</p><label class="f"><textarea id="acp" rows="10" readonly aria-label="报价单">${esc(s)}</textarea></label>`;
+ if(keep){const o=$('#qfb');if(o)o.remove();$('#ov .mb').insertAdjacentHTML('beforeend',`<div id="qfb" style="margin-top:14px">${h}</div>`)}else openModal('复制报价单',h,'<span class="sp"></span><button class="btn" data-act="close">关闭</button>');const ta=$('#acp');ta.focus();ta.select()}
+function bkFor(cid,cus,sd,ed){const ps=bookings().filter(x=>x.carId===cid&&x.status==='pending'&&N(x.deposit)>0);const n=String(cus||'').trim();return (n&&ps.find(x=>String(x.customer||'').trim()===n))||(okDate(sd)&&ps.find(x=>overlap(sd,ed,x.startDate,bEnd(x))))||null}
+function quoteFromForm(cid,bid){const c=S.cars.get(cid),sd=val('r_pd'),ed=val('r_ed'),b=bid?S.bookings.get(bid):bkFor(cid,val('r_cus'),sd,ed);
+ if(!okDate(sd)||!okDate(ed)||diff(sd,ed)<0)return showErr('请先填好取车日期和预计还车日期');if(val('r_amt')==='')return showErr('请先填写租金金额');showErr('');
+ copyQuote(quoteText({car:c?c.name:'',sd,spm:isPm('r_pd'),ed,pm:isPm('r_ed'),list:N(val('r_amt')),unit:N(val('r_up')),months:monthSel('r_')?monthSel('r_').n:0,mrate:N(val('r_mrate')),ins:N(val('r_ins')),disc:N(val('r_disc')),dep:N(val('r_dep')),charter:typeOf(readType('r_'))==='charter',dj:b?N(b.deposit):($('#r_full').checked?0:N(val('r_paid')))}),true)}
+function quoteFromRental(rid){const r=S.rentals.get(rid);if(!r)return;const c=S.cars.get(r.carId),bk=r.bookingId?S.bookings.get(r.bookingId):bookings().find(x=>x.carId===r.carId&&N(x.deposit)>0&&x.status!=='cancelled'&&String(x.customer||'').trim()===String(r.customer||'').trim()&&x.startDate===r.pickupDate)||null;
+ const list=r.listPrice!=null?N(r.listPrice):r2(N(r.rentAmount)-N(r.insurance)+N(r.discount));
+ copyQuote(quoteText({car:c?c.name:'',sd:r.pickupDate,spm:!!r.pickupPm,ed:r.expectedReturn,pm:!!r.expectedPm,list,unit:N(r.unitPrice),months:typeOf(r)==='month'?N(r.months):0,mrate:N(r.monthRate),ins:N(r.insurance),disc:N(r.discount),dep:N(r.deposit),charter:typeOf(r)==='charter',dj:bk?N(bk.deposit):(N(r.paidAmount)<N(r.rentAmount)?N(r.paidAmount):0)}))}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act=rquote],[data-act=quoter]');if(!b)return;if(b.dataset.act==='rquote')quoteFromForm(b.dataset.id,b.dataset.b);else quoteFromRental(b.dataset.id)});
+
+/* ---------- 预约 ---------- */
+function bookForm(cid,bid,pre){
+ const b=bid?S.bookings.get(bid):null;cid=b?b.carId:cid;
+ if(!cars().length)return toast('请先添加车辆',true);
+ const t=today(),sd=b?.startDate||pre?.sd||addDays(t,1),ed=b?.endDate||pre?.ed||addDays(t,3);
+ const opts=cars().sort((x,y)=>String(x.name).localeCompare(String(y.name),'zh')).map(c=>`<option value="${esc(c.id)}" ${c.id===cid?'selected':''}>${esc(c.name)}${carState(c).k==='off'?'（维修中）':''}</option>`).join('');
+ const bd0=billDays(sd,ed,b?b.endPm:pre?.pm,b?b.startPm:pre?.spm);
+ const b0day=b?(N(b.unitPrice)||(N(b.listPrice??b.amount)?r2(N(b.listPrice??b.amount)/Math.max(1,N(b.priceDays)||bd0)):'')):(N(S.cars.get(cid)?.dailyRate)||'');
+ const b0ins=b?(b.insDays!=null?b.insDays:(N(b.insurance)?Math.round(N(b.insurance)/INS_DAY):0)):bd0;
+ const body=`<div class="fg"><label class="f full"><span>预约车辆 *</span><select id="b_car">${cid?'':'<option value="">请选择车辆</option>'}${opts}</select><small id="b_carw"></small></label>
+ ${typeFields('b_',b)}${fld('b_cus','客户姓名 *','text',b?.customer,'maxlength="40" autocomplete="off" list="custs"')}${fld('b_tel','客户电话','tel',b?.phone,'maxlength="30" autocomplete="off"')}
+ ${pickFld('b_sd',sd,b?b.startPm:pre?.spm)}${dateFld('b_ed','预约还车日期 *',ed,b?b.endPm:pre?.pm)}${durChips('b_')}
+ <label class="f"><span>每天租金</span><input id="b_day" type="number" ${numA} value="${esc(b0day)}" placeholder="一天多少钱"><small>× 天数 = 租金</small></label>
+ <label class="f"><span>保险天数</span><input id="b_insd" type="number" inputmode="numeric" min="0" step="1" value="${esc(b0ins)}"><small id="b_insh">每天 ${money(INS_DAY)}，填 0 就是不买保险</small></label>
+ ${fld('b_dep','已收定金','number',b&&N(b.deposit)?b.deposit:'',numA)}<div class="f"></div>
+ <div class="psum full" id="b_sum"></div>
+ ${moreBox('b_more','更多：优惠、备注',`<div class="f full"><span>优惠方式</span><div class="seg tsel" id="b_dmode" role="group" aria-label="优惠方式"><button type="button" data-act="dmode" data-v="total" aria-pressed="${b?.discMode!=='day'}">优惠总额</button><button type="button" data-act="dmode" data-v="day" aria-pressed="${b?.discMode==='day'}">每天优惠</button></div></div>`+`<label class="f" id="b_discw" ${b?.discMode==='day'?'hidden':''}><span>优惠金额（总共少收多少）</span><input id="b_disc" type="number" ${numA} value="${b&&b.discMode!=='day'&&N(b.discount)?esc(b.discount):''}"></label>`+`<label class="f" id="b_dpdw" ${b?.discMode==='day'?'':'hidden'}><span>每天优惠多少</span><input id="b_dpd" type="number" ${numA} value="${b&&b.discMode==='day'&&N(b.discPerDay)?esc(b.discPerDay):''}"><small>× 天数 = 优惠总额</small></label><div class="f"></div>`+`<label class="f full"><span>备注</span><textarea id="b_note" rows="2" maxlength="300">${esc(b?.note)}</textarea></label>`,b&&(N(b.discount)||b.note))}</div>${custOpts()}<div class="err" id="err" hidden></div>`;
+ openModal(b?'修改预约':'新建预约',body,`<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="savebk" data-id="${b?esc(b.id):''}">${b?'保存修改':'保存预约'}</button>`);
+ let dayT=!!b,insT=!!b;const dayE=$('#b_day'),insE=$('#b_insd');dayE.addEventListener('input',()=>dayT=true);insE.addEventListener('input',()=>insT=true);
+ const ty=$('#b_type');if(ty)ty.addEventListener('tchange',e=>{if(e.detail==='charter'||e.detail==='month'){insE.value=0;insT=true}else{insT=false}upd()});
+ const upd=()=>{const c=S.cars.get(val('b_car')),sd=val('b_sd'),mm=monthSel('b_');if(mm&&c&&!N(val('b_mrate'))&&N(c.monthlyRate))$('#b_mrate').value=c.monthlyRate;if(mm&&okDate(sd))$('#b_ed').value=addMonths(sd,mm.n);$('#b_day').closest('.f').hidden=!!mm;const ed=val('b_ed');
+  if(!dayT&&c)dayE.value=N(c.dailyRate)||'';
+  const d=okDate(sd)&&okDate(ed)&&diff(sd,ed)>=0?billDays(sd,ed,isPm('b_ed'),isPm('b_sd')):0;if(!insT&&d)insE.value=d;
+  bookCalc(sd,ed);
+  const w=$('#b_carw');w.className='warn';w.textContent='';
+  if(c){const st=carState(c);if(st.a&&okDate(sd)&&effEnd(st.a.expectedReturn,st.a.expectedPm)>sd)w.textContent='这辆车目前租给 '+st.a.customer+'，预计 '+st.a.expectedReturn+' 还车，请确认能按时交车';else if(st.k==='off')w.textContent='这辆车目前处于维修或暂停状态'}};
+ $('#b_cus').addEventListener('change',()=>{const ph=custPhone(val('b_cus'));if(ph&&!val('b_tel'))$('#b_tel').value=ph});
+ ['b_car','b_sd','b_sdpm','b_ed','b_edpm','b_day','b_insd','b_disc','b_dpd','b_mon','b_mrate'].forEach(i=>$('#'+i).addEventListener('input',upd));upd();
+}
+async function saveBook(bid,btn){
+ const old=bid?S.bookings.get(bid):null;
+ const cid=val('b_car'),cus=val('b_cus'),sd=val('b_sd'),ed=val('b_ed');
+ if(!S.cars.get(cid))return showErr('请选择预约的车辆');
+ if(!cus)return showErr('请填写客户姓名');
+ if(!okDate(sd)||!okDate(ed))return showErr('请填写预约取车和还车日期');
+ if(diff(sd,ed)<0)return showErr('预约还车日期不能早于取车日期');
+ if(N(val('b_dep'))<0)return showErr('定金不能为负数');
+ const pr=bookCalc(sd,ed);if(pr.err)return showErr(pr.err);
+ const cf=pendingOf(cid).filter(x=>x.id!==bid&&overlap(sd,effEnd(ed,isPm('b_ed')),x.startDate,bEnd(x)));
+ if(cf.length)return showErr('这辆车在这段时间已有预约：'+cf.map(x=>x.customer+'（'+x.startDate+' 至 '+x.endDate+'）').join('、')+'，请换车或改日期');
+ const b={...(old||{}),id:bid||uid(),carId:cid,customer:cus,phone:val('b_tel'),startDate:sd,startPm:isPm('b_sd'),endDate:ed,endPm:isPm('b_ed'),unitPrice:pr.unitPrice,priceDays:pr.priceDays,insDays:pr.insDays,insurance:pr.insurance,discount:pr.discount,discMode:pr.discMode,discPerDay:pr.discPerDay,listPrice:pr.listPrice,amount:pr.total,deposit:N(val('b_dep')),note:val('b_note'),status:old?.status||'pending',createdAt:old?.createdAt||Date.now(),updatedAt:Date.now(),...readType('b_')};
+ btn.disabled=true;if(await run(()=>put('bookings',b),old?'预约已修改':'预约已保存：'+cus+' '+md(sd)+' 取车'))closeModal();else btn.disabled=false;
+}
+function bookCalc(sd,ed){
+ const day=N(val('b_day')),insd=Math.max(0,Math.round(N(val('b_insd')))),dm=document.querySelector('#b_dmode [aria-pressed=true]'),mode=dm&&dm.dataset.v==='day'?'day':'total',dpd=N(val('b_dpd'));
+ const days=okDate(sd)&&okDate(ed)&&diff(sd,ed)>=0?billDays(sd,ed,isPm('b_ed'),isPm('b_sd')):0,dc=mode==='day'?r2(dpd*days):N(val('b_disc')),bm=monthSel('b_'),rent=bm?r2(N(val('b_mrate'))*bm.n):r2(day*days),ins=r2(insd*INS_DAY),tot=r2(rent+ins-dc);let err='';
+ if(day<0||dc<0||dpd<0||N(val('b_insd'))<0)err='金额和天数不能为负数';else if(dc>rent+ins)err='优惠金额不能大于租金加保险费';
+ const el=$('#b_sum');if(el)el.innerHTML=days?`<div class="pl"><span>租金</span><b class="num">${bm?money(N(val('b_mrate')))+' × '+bm.n+' 个月 = '+money(rent):money(day)+' × '+days+' 天 = '+money(rent)}</b></div><div class="pl"><span>保险</span><b class="num">${insd?insd+' 天 × '+money(INS_DAY)+' = '+money(ins):'不买保险'}</b></div>${dc?`<div class="pl"><span>优惠</span><b class="num" style="color:var(--ok)">${mode==='day'?money(dpd)+' × '+days+' 天 = ':''}－ ${money(dc)}</b></div>${mode==='day'?`<div class="pl"><span>相当于每天租金</span><b class="num">${money(day)} − ${money(dpd)} = ${money(r2(day-dpd))}</b></div>`:''}`:''}<div class="pl tt"><span>预计应收${isPm('b_ed')&&!isPm('b_sd')&&diff(sd,ed)>=1?'（上午取车·下午还车多算 1 天）':''}</span><b class="num">${money(tot)}</b></div>${err?`<div class="pl" style="color:var(--busy);font-weight:600">${err}</div>`:''}`:'<div class="pl">选好日期后自动计算</div>';
+ return {unitPrice:bm?(days?r2(rent/days):0):day,priceDays:days,insDays:insd,insurance:ins,discount:dc,discMode:mode,discPerDay:mode==='day'?dpd:0,listPrice:rent,total:tot,err};
+}
+function convertBook(bid){
+ const b=S.bookings.get(bid);if(!b)return;const c=S.cars.get(b.carId);if(!c)return toast('预约的车辆已不存在',true);
+ const st=carState(c);
+ if(st.a)return toast(c.name+' 还在出租中（'+st.a.customer+'），请先办理还车',true);
+ if(st.k==='off')return toast(c.name+' 处于维修状态，请先在车辆上点「恢复可出租」',true);
+ rentForm(c.id,bid);
+}
+async function cancelBook(bid){const b=S.bookings.get(bid);if(!b)return;
+ if(!await ask(`取消 ${b.customer} 的预约（${b.startDate} 至 ${b.endDate}）？${N(b.deposit)?'\n已收定金 '+(S.settings.currency||'')+b.deposit+'，请自行处理退还。':''}`,'取消预约',true))return;
+ await run(()=>put('bookings',{...b,status:'cancelled',cancelledAt:Date.now()}),'预约已取消');}
+async function delBook(bid){const b=S.bookings.get(bid);if(!b)return;
+ if(!await ask(`删除 ${b.customer} 的这条预约记录？无法撤销。`,'删除',true))return;
+ await run(()=>del('bookings',bid),'预约记录已删除');}
+const bkActs=b=>b.status==='pending'?`<button class="btn pri" data-act="convbk" data-id="${esc(b.id)}">转为出租</button><button class="btn" data-act="editbk" data-id="${esc(b.id)}">修改</button><button class="btn dng" data-act="cancelbk" data-id="${esc(b.id)}">取消</button>`:`<button class="btn dng" data-act="delbk" data-id="${esc(b.id)}">删除</button>`;
+function renderBook(){
+ const all=bookings(),cnt={pending:0,converted:0,cancelled:0,all:all.length};all.forEach(b=>cnt[b.status]=(cnt[b.status]||0)+1);
+ $('#bfilters').innerHTML=[['pending','待取车'],['converted','已转出租'],['cancelled','已取消'],['all','全部']].map(([k,l])=>`<button class="chip" data-act="bfilter" data-f="${k}" aria-pressed="${bfilter===k}">${l}<i class="num">${cnt[k]||0}</i></button>`).join('');
+ {const pd=all.filter(b=>b.status==='pending'),sum=a=>a.reduce((t,b)=>t+N(b.amount),0),tot=sum(pd),dep=pd.reduce((t,b)=>t+N(b.deposit),0),cm=pd.filter(b=>String(b.startDate).slice(0,7)===curYM()),nm=pd.filter(b=>String(b.startDate).slice(0,7)>curYM());
+ $('#btiles').innerHTML=`<div class="tile hl"><span>预估收入</span><b class="num">${money(tot)}</b><small>待取车 ${pd.length} 单的应收合计</small></div><div class="tile"><span>已收定金</span><b class="num">${money(dep)}</b><small>取车时还要收 ${money(Math.max(0,r2(tot-dep)))}</small></div><div class="tile"><span>本月取车</span><b class="num" style="color:var(--blue)">${money(sum(cm))}</b><small>${cm.length} 单</small></div><div class="tile"><span>下月及以后</span><b class="num">${money(sum(nm))}</b><small>${nm.length} 单</small></div>`}
+ const list=all.filter(b=>bfilter==='all'||b.status===bfilter).sort((a,b)=>bfilter==='pending'?String(a.startDate).localeCompare(String(b.startDate)):String(b.startDate).localeCompare(String(a.startDate)));
+ if(!list.length){$('#blist').innerHTML=`<p class="muted">${bfilter==='pending'?'目前没有待取车的预约。点「新建预约」登记客户的提前预订。':'没有记录。'}</p>`;return}
+ $('#blist').innerHTML=`<table class="stack"><thead><tr><th>取车日期</th><th>车辆</th><th>客户</th><th>租期</th><th class="r">应收 / 定金</th><th>状态</th><th></th></tr></thead><tbody>${list.map(b=>{const c=S.cars.get(b.carId),[cls,txt]=bkWhen(b);
+  return `<tr class="${b.status==='cancelled'?'dim':''}"><td><b class="num">${esc(b.startDate)}</b>${b.status==='pending'?`<span class="when ${cls}">${txt}</span>`:''}</td><td>${c?`<b>${esc(c.name)}</b>`:'<span class="muted">车辆已删除</span>'}</td><td><b>${esc(b.customer)}</b>${typeTag(b)}${b.phone?`<br><span class="muted">${esc(b.phone)}</span>`:''}${chxInfo(b)}${b.note?`<br><span class="muted">${esc(b.note)}</span>`:''}</td><td class="num">${md(b.startDate)} – ${md(b.endDate)}${pmT(b.endPm)}<span class="when">${billDays(b.startDate,b.endDate,b.endPm,b.startPm)} 天</span></td><td class="r num">${money(b.amount)}<span class="when">定金 ${money(b.deposit)}</span>${priceTag(b)}</td><td><span class="bst ${esc(b.status)}">${BS[b.status]||''}</span></td><td><div class="tact">${bkActs(b)}</div></td></tr>`}).join('')}</tbody></table>`;
+}
+/* ---------- 历史与修改 ---------- */
+function renderHistory(cid,refresh){
+ const c=S.cars.get(cid);if(!c){if(refresh)closeModal();return}
+ const rs=rentalsOf(cid).sort((a,b)=>String(b.pickupDate).localeCompare(String(a.pickupDate))||b.createdAt-a.createdAt);
+ const s=carState(c),p=safePhoto(c.photo);
+ const drive=rs.filter(r=>r.returned).reduce((t,r)=>t+N(r.returnMileage)-N(r.pickupMileage),0);
+ const body=`<div class="hhead"><div class="pv">${p?`<img src="${esc(p)}" alt="">`:CAR}</div><div class="info" style="flex:1;margin:0"><div><span>状态</span><b class="pill s-${s.k}">${ST[s.k]}</b></div><div><span>当前里程</span><b class="num">${km(c.mileage)}</b></div><div><span>出租次数</span><b class="num">${rs.length}</b></div><div><span>累计行驶</span><b class="num">${km(drive)}</b></div><div><span>本月收入</span><b class="num">${money(carMonth(cid,curYM()).inc)}</b></div><div><span>历史总收入</span><b class="num">${money(carTotal(cid))}</b></div></div></div>
+ ${pendingOf(cid).length?`<h3 style="margin:4px 0 8px;font-size:16px">待取车预约</h3><table class="stack" style="margin-bottom:18px"><thead><tr><th>客户</th><th>预约租期</th><th class="r">应收 / 定金</th><th></th></tr></thead><tbody>${pendingOf(cid).map(b=>`<tr><td><b>${esc(b.customer)}</b>${b.phone?`<br><span class="muted">${esc(b.phone)}</span>`:''}</td><td class="num">${esc(b.startDate)} 至 ${esc(b.endDate)}${pmT(b.endPm)}<span class="when ${bkWhen(b)[0]}">${bkWhen(b)[1]}</span></td><td class="r num">${money(b.amount)}<span class="when">定金 ${money(b.deposit)}</span>${priceTag(b)}</td><td><div class="tact">${bkActs(b)}</div></td></tr>`).join('')}</tbody></table><h3 style="margin:4px 0 8px;font-size:16px">出租记录</h3>`:''}
+ ${rs.length?`<table class="stack"><thead><tr><th>客户</th><th>取车日期</th><th>还车日期</th><th class="r">出租里程</th><th class="r">还车里程</th><th class="r">行驶里程</th><th class="r">租金金额</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td><b>${esc(r.customer)}</b>${typeTag(r)}${r.phone?`<br><span class="muted">${esc(r.phone)}</span>`:''}${chxInfo(r)}</td><td class="num">${esc(r.pickupDate)}</td><td class="num">${r.returned?esc(r.returnDate)+pmT(r.returnPm):`<span class="pill s-${s.k}">${typeOf(r)==='charter'?'包车中':'出租中'}</span> <span class="muted">预计 ${esc(r.expectedReturn)}${pmT(r.expectedPm)}</span>`}</td><td class="r num">${km(r.pickupMileage)}</td><td class="r num">${r.returned?km(r.returnMileage):''}</td><td class="r num">${r.returned?km(N(r.returnMileage)-N(r.pickupMileage)):''}</td><td class="r num"><b>${money(rIncome(r))}</b>${r.returned&&N(r.otherFees)?`<br><span class="muted">含其他 ${money(r.otherFees)}</span>`:''}${priceTag(r)}${rIncome(r)-rPaid(r)>0.004?`<span class="when late">未收 ${money(rIncome(r)-rPaid(r))}</span>`:''}${depLine(r)}</td><td><div class="tact">${r.returned&&depHeld(r)?`<button class="btn" data-act="dep" data-id="${esc(r.id)}">退押金</button>`:''}${r.returned?'':`<button class="btn pri" data-act="ret" data-id="${esc(cid)}">还车</button>`}${rIncome(r)-rPaid(r)>0.004?`<button class="btn dng" data-act="pay" data-id="${esc(r.id)}">收款</button>`:''}<button class="btn" data-act="editr" data-id="${esc(r.id)}">修改</button><button class="btn dng" data-act="delr" data-id="${esc(r.id)}">删除</button></div></td></tr>`).join('')}</tbody></table>`:'<p class="muted">这辆车还没有出租记录。</p>'}
+ ${maintSection(c)}
+ ${(()=>{const xs=exps().filter(x=>x.carId===c.id).sort((a,b)=>String(b.date).localeCompare(String(a.date)));return `<div class="mthead"><h3>其他支出</h3>${xs.length?`<span class="muted">共 ${xs.length} 笔 · 累计 <b>${rmb(xs.reduce((t,x)=>t+N(x.rmb),0))}</b></span>`:''}<button class="btn" data-act="addexp" data-id="${esc(c.id)}">＋ 记一笔支出</button></div>${xs.length?`<table class="stack"><thead><tr><th>日期</th><th>类别</th><th>车辆 / 订单</th><th class="r">金额</th><th class="r">汇率</th><th class="r">人民币</th><th></th></tr></thead><tbody>${xs.map(exRow).join('')}</tbody></table>`:'<p class="muted">还没有其他支出记录。</p>'}`})()}`;
+ if(refresh){$('#ov .mb').innerHTML=body;return}
+ openModal(`${c.name} · 车辆记录`,body,`<button class="btn" data-act="edit" data-id="${esc(cid)}">编辑车辆</button><button class="btn" data-act="addbk" data-id="${esc(cid)}">新建预约</button><button class="btn" data-act="addmt" data-id="${esc(cid)}">添加保养</button><span class="sp"></span>${s.k==='ok'?`<button class="btn pri" data-act="rent" data-id="${esc(cid)}">出租车辆</button>`:''}<button class="btn" data-act="close">关闭</button>`,true);
+ S.hist=cid;
+}
+let editFromCard=false;
+function editRental(rid,fromCard){editFromCard=!!fromCard;
+ const r=S.rentals.get(rid);if(!r)return;const c=S.cars.get(r.carId);
+ const body=`<div class="fg">${typeFields('e_',r)}${fld('e_cus','客户姓名 *','text',r.customer,'maxlength="40"')}${fld('e_tel','客户电话','tel',r.phone,'maxlength="30"')}
+ ${pickFld('e_pd',r.pickupDate,r.pickupPm)}${dateFld('e_ed','预计还车日期 *',r.expectedReturn,r.expectedPm)}
+ ${fld('e_km','出租时车辆里程（km）*','number',r.pickupMileage,numA,true)}
+ ${priceFields('e_',r.listPrice??r.rentAmount,r.unitPrice,r.insurance,r.discount,true)}
+ ${fld('e_paid','已收金额（取车时）','number',r.paidAmount||'',numA)}${fld('e_dep','押金（取车时收）','number',N(r.deposit)?r.deposit:'',numA)}
+ <div class="psum full" id="e_sum"></div>
+ <label class="f full"><span>备注</span><textarea id="e_note" rows="2" maxlength="300">${esc(r.note)}</textarea></label>
+ ${r.returned?`<div class="sec">还车信息</div>${retFields('e_',r)}`:''}</div>${r.returned?'<div class="calc" id="e_calc"></div>':''}<div class="err" id="err" hidden></div>`;
+ openModal(`${r.returned?'修改记录':'修改本单'} · ${c?c.name:''}`,body,`${fromCard?'<button class="btn" data-act="close">取消</button>':`<button class="btn" data-act="hist" data-id="${esc(r.carId)}">‹ 返回</button>`}<span class="sp"></span><button class="btn pri" data-act="saveedit" data-id="${esc(rid)}">保存修改</button>`);
+ const pu=()=>calcPrice('e_',val('e_pd'),val('e_ed'));['e_pd','e_pdpm','e_ed','e_edpm','e_amt','e_up','e_ins','e_disc'].forEach(i=>$('#'+i).addEventListener('input',pu));pu();
+ if(r.returned){['e_rd','e_rdpm','e_pdpm','e_rk','e_amt','e_ins','e_disc','e_of','e_rc','e_all','e_km','e_pd'].forEach(i=>$('#'+i).addEventListener('input',()=>retCalc(r,'e_')));retCalc(r,'e_')}
+}
+async function saveEdit(rid,btn){
+ const r=S.rentals.get(rid);if(!r)return;
+ const cus=val('e_cus'),pd=val('e_pd'),ed=val('e_ed'),k=val('e_km');
+ if(!cus)return showErr('请填写客户姓名');
+ if(!okDate(pd)||!okDate(ed))return showErr('请填写取车日期和预计还车日期');
+ if(diff(pd,ed)<0)return showErr('预计还车日期不能早于取车日期');
+ if(k===''||N(k)<0)return showErr('请填写出租时的车辆里程');
+ if(val('e_amt')==='')return showErr('请填写租金金额');
+ const pr=calcPrice('e_',pd,ed);if(pr.err)return showErr(pr.err);
+ const nr={...r,customer:cus,phone:val('e_tel'),pickupDate:pd,pickupPm:isPm('e_pd'),expectedReturn:ed,expectedPm:isPm('e_ed'),pickupMileage:N(k),unitPrice:pr.unitPrice,priceDays:pr.priceDays,insurance:pr.insurance,discount:pr.discount,listPrice:pr.listPrice,rentAmount:pr.total,paidAmount:N(val('e_paid')),deposit:N(val('e_dep')),...(r.depositStatus==='refunded'?{depositDeduct:Math.max(0,r2(N(val('e_dep'))-N(r.depositRefund)))}:{}),note:val('e_note'),updatedAt:Date.now(),...readType('e_')};
+ if(r.returned){if(!okDate(val('e_rd')))return showErr('请填写实际还车日期');if(val('e_rk')==='')return showErr('请填写还车时的车辆里程');if(retCalc(nr,'e_'))return;
+  Object.assign(nr,{returnDate:val('e_rd'),returnPm:isPm('e_rd'),returnMileage:N(val('e_rk')),actualRent:pr.total,otherFees:N(val('e_of')),received:N(val('e_rc')),returnNote:val('e_rn')})}
+ const c=S.cars.get(r.carId);let carUpd=null;
+ if(c){const rs=rentalsOf(r.carId).map(x=>x.id===rid?nr:x);const act=rs.find(x=>!x.returned);
+  const last=rs.filter(x=>x.returned).sort((a,b)=>String(b.returnDate).localeCompare(String(a.returnDate))||(b.returnedAt||b.createdAt)-(a.returnedAt||a.createdAt))[0];
+  const m=act?(act.id===rid?nr.pickupMileage:null):(last&&last.id===rid?nr.returnMileage:null);
+  if(m!=null&&m!==N(c.mileage))carUpd={...c,mileage:m,updatedAt:Date.now()}}
+ btn.disabled=true;
+ if(await run(async()=>{await put('rentals',nr);if(carUpd)await put('cars',carUpd)},'已修改，收入已重新计算')){if(editFromCard)closeModal();else renderHistory(r.carId)}else btn.disabled=false;
+}
+async function delRental(rid){const r=S.rentals.get(rid);if(!r)return;
+ if(!await ask(`删除 ${r.customer} 在 ${r.pickupDate} 的出租记录？\n这条记录的收入会从统计中扣除，无法撤销。`,'删除',true))return;
+ await run(()=>del('rentals',rid),'记录已删除');}
+
+/* ---------- 导出 / 导入 ---------- */
+async function saveFile(name,data){
+ if(S.dl){try{await S.dl.save({filename:name,data});return true}catch(e){if(e&&e.code==='declined')return false;if(!['unavailable','not_granted','capability_disabled','capability_removed','host_unavailable'].includes(e&&e.code)){toast('导出失败：'+(e&&e.message||''),true);return false}}}
+ try{const f=new File([data],name,{type:name.endsWith('.csv')?'text/csv':'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return true}}catch(e){if(e&&e.name==='AbortError')return false}
+ try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return true}catch(e){toast('这个页面不允许下载文件',true);return false}
+}
+async function exportJSON(){
+ const data=JSON.stringify({app:'rental-board',version:1,exportedAt:new Date().toISOString(),settings:{currency:S.settings.currency},cars:cars(),rentals:rentals(),bookings:bookings(),maint:maints(),expenses:exps()},null,1);
+ if(await saveFile('租车数据备份.json',new Blob([data],{type:'application/json'}))){toast('备份已导出');S.settings.lastBackup=Date.now();run(saveSettings);render()}
+}
+async function exportMaintCSV(){
+ const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const head=['车辆','保养日期','里程','保养项目','保养店','埃及镑','汇率（1人民币=埃及镑）','人民币','下次保养里程','备注'];
+ const rows=maints().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(m=>[(S.cars.get(m.carId)||{}).name,m.date,m.mileage,m.items,m.shop,m.egp,m.rate,m.rmb,N(m.nextMileage)||'',m.note]);
+ const csv='\ufeff'+[head,...rows].map(x=>x.map(q).join(',')).join('\r\n');
+ if(await saveFile('保养记录-'+today()+'.csv',new Blob([csv],{type:'text/csv'})))toast('保养记录已导出');
+}
+async function exportCSV(){
+ const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const head=['类型','车辆','客户','电话','取车日期','预计还车','实际还车','出租里程','还车里程','行驶里程','出租天数','单价（每天）','租金金额','保险费','优惠金额','应收合计','已收金额','未收金额','押金','押金状态','押金退还','押金扣款','扣款原因','实收租金','其他费用','本次收入','状态','备注'];
+ const rows=rentals().sort((a,b)=>String(a.pickupDate).localeCompare(String(b.pickupDate))).map(r=>{const c=S.cars.get(r.carId)||{};return [TYPES[typeOf(r)],c.name,r.customer,r.phone,r.pickupDate,r.expectedReturn+pmT(r.expectedPm),r.returned?r.returnDate+pmT(r.returnPm):'',r.pickupMileage,r.returned?r.returnMileage:'',r.returned?N(r.returnMileage)-N(r.pickupMileage):'',rDays(r),N(r.unitPrice)||'',r.listPrice??r.rentAmount,N(r.insurance),N(r.discount),rIncome(r),rPaid(r),r2(Math.max(0,rIncome(r)-rPaid(r))),N(r.deposit)||'',N(r.deposit)?(r.depositStatus==='refunded'?'已退':'未退'):'',r.depositStatus==='refunded'?N(r.depositRefund):'',r.depositStatus==='refunded'?N(r.depositDeduct):'',r.depositReason||'',r.returned?r.actualRent:'',r.returned?r.otherFees:'',rIncome(r),r.returned?'已还车':'出租中',[typeOf(r)==='charter'&&r.driver?'司机：'+r.driver:'',typeOf(r)==='charter'&&r.route?'行程：'+r.route:'',r.note,r.returnNote].filter(Boolean).join('；')]});
+ const csv='﻿'+[head,...rows].map(x=>x.map(q).join(',')).join('\r\n');
+ if(await saveFile('出租记录-'+today()+'.csv',new Blob([csv],{type:'text/csv'})))toast('出租记录已导出');
+}
+const okId=s=>typeof s==='string'&&/^[A-Za-z0-9_\-]{1,60}$/.test(s);
+const txt=(v,n=300)=>String(v??'').slice(0,n);
+async function importFile(e){
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ let d;try{d=JSON.parse(await f.text())}catch(er){return toast('这不是有效的备份文件',true)}
+ if(!d||!Array.isArray(d.cars)||!Array.isArray(d.rentals))return toast('备份文件格式不正确',true);
+ const cs=d.cars.filter(c=>c&&okId(c.id)).map(c=>({id:c.id,name:txt(c.name,40),plate:txt(c.plate,20),year:txt(c.year,6),mileage:N(c.mileage),dailyRate:N(c.dailyRate),monthlyRate:N(c.monthlyRate),status:c.status==='maint'?'maint':'ok',note:txt(c.note),intro:txt(c.intro,500),photo:safePhoto(c.photo).length<240000?safePhoto(c.photo):'',createdAt:N(c.createdAt)||Date.now(),updatedAt:Date.now()}));
+ const ids=new Set(cs.map(c=>c.id));
+ const rs=d.rentals.filter(r=>r&&okId(r.id)&&ids.has(r.carId)&&okDate(r.pickupDate)&&okDate(r.expectedReturn)).map(r=>{const o={deposit:N(r.deposit),depositStatus:r.depositStatus==='refunded'?'refunded':'held',depositRefund:N(r.depositRefund),depositDeduct:N(r.depositDeduct),depositReason:txt(r.depositReason,120),depositDate:okDate(r.depositDate)?r.depositDate:'',months:N(r.months),monthRate:N(r.monthRate),type:typeOf(r),driver:txt(r.driver,40),route:txt(r.route,120),id:r.id,carId:r.carId,customer:txt(r.customer,40),phone:txt(r.phone,30),pickupDate:r.pickupDate,pickupPm:!!r.pickupPm,expectedReturn:r.expectedReturn,expectedPm:!!r.expectedPm,pickupMileage:N(r.pickupMileage),unitPrice:N(r.unitPrice),priceDays:N(r.priceDays),insurance:N(r.insurance),listPrice:N(r.listPrice??r.rentAmount),discount:N(r.discount),rentAmount:N(r.rentAmount),paidAmount:N(r.paidAmount),note:txt(r.note),returned:!!r.returned&&okDate(r.returnDate),createdAt:N(r.createdAt)||Date.now()};if(o.returned)Object.assign(o,{received:r.received==null?null:N(r.received),returnPm:!!r.returnPm,returnDate:r.returnDate,returnMileage:N(r.returnMileage),actualRent:N(r.actualRent),otherFees:N(r.otherFees),returnNote:txt(r.returnNote),returnedAt:N(r.returnedAt)||0});return o});
+ const bs=(Array.isArray(d.bookings)?d.bookings:[]).filter(b=>b&&okId(b.id)&&ids.has(b.carId)&&okDate(b.startDate)&&okDate(b.endDate)).map(b=>({months:N(b.months),monthRate:N(b.monthRate),type:typeOf(b),driver:txt(b.driver,40),route:txt(b.route,120),id:b.id,carId:b.carId,customer:txt(b.customer,40),phone:txt(b.phone,30),insDays:b.insDays==null?null:N(b.insDays),discMode:b.discMode==='day'?'day':'total',discPerDay:N(b.discPerDay),startDate:b.startDate,startPm:!!b.startPm,endDate:b.endDate,endPm:!!b.endPm,unitPrice:N(b.unitPrice),priceDays:N(b.priceDays),insurance:N(b.insurance),listPrice:N(b.listPrice??b.amount),discount:N(b.discount),amount:N(b.amount),deposit:N(b.deposit),note:txt(b.note),status:['pending','converted','cancelled'].includes(b.status)?b.status:'pending',rentalId:okId(b.rentalId)?b.rentalId:'',createdAt:N(b.createdAt)||Date.now()}));
+ const xps=(Array.isArray(d.expenses)?d.expenses:[]).filter(x=>x&&okId(x.id)&&okDate(x.date)).map(x=>({id:x.id,date:x.date,carId:ids.has(x.carId)?x.carId:'',rentalId:okId(x.rentalId)?x.rentalId:'',cat:txt(x.cat,30),amount:N(x.amount),cur:x.cur==='CNY'?'CNY':'EGP',rate:N(x.rate)||1,rmb:N(x.rmb),note:txt(x.note,200),createdAt:N(x.createdAt)||Date.now()}));
+ const mts=(Array.isArray(d.maint)?d.maint:[]).filter(m=>m&&okId(m.id)&&ids.has(m.carId)&&okDate(m.date)).map(m=>({id:m.id,carId:m.carId,date:m.date,mileage:N(m.mileage),items:txt(m.items,120),shop:txt(m.shop,60),egp:N(m.egp),rate:N(m.rate),rmb:N(m.rmb),nextMileage:N(m.nextMileage),note:txt(m.note,200),createdAt:N(m.createdAt)||Date.now()}));
+ if(!await ask(`用这份备份替换当前全部数据？\n备份中有 ${cs.length} 辆车、${rs.length} 条出租记录、${bs.length} 条预约、${mts.length} 条保养、${xps.length} 笔支出。\n当前的 ${S.cars.size} 辆车、${S.rentals.size} 条记录将被替换。`,'恢复备份',true))return;
+ toast('正在恢复，请稍候…');
+ await run(async()=>{
+  if(S.mode==='cloud'){
+   for(const b of bookings())if(!bs.some(x=>x.id===b.id))await S.db.collection('bookings').doc(b.id).delete();
+   for(const m of maints())if(!mts.some(x=>x.id===m.id))await S.db.collection('maint').doc(m.id).delete();
+   for(const x of exps())if(!xps.some(y=>y.id===x.id))await S.db.collection('expenses').doc(x.id).delete();
+   for(const r of rentals())if(!rs.some(x=>x.id===r.id))await S.db.collection('rentals').doc(r.id).delete();
+   for(const c of cars())if(!ids.has(c.id))await S.db.collection('cars').doc(c.id).delete();
+   for(const c of cs)await S.db.collection('cars').doc(c.id).set(c);
+   for(const r of rs)await S.db.collection('rentals').doc(r.id).set(r);
+   for(const b of bs)await S.db.collection('bookings').doc(b.id).set(b);
+   for(const m of mts)await S.db.collection('maint').doc(m.id).set(m);
+   for(const x of xps)await S.db.collection('expenses').doc(x.id).set(x);
+  }
+  S.cars.clear();S.rentals.clear();S.bookings.clear();S.maint.clear();S.expenses.clear();xps.forEach(x=>S.expenses.set(x.id,x));mts.forEach(m=>S.maint.set(m.id,m));cs.forEach(c=>S.cars.set(c.id,c));rs.forEach(r=>S.rentals.set(r.id,r));bs.forEach(b=>S.bookings.set(b.id,b));
+  if(d.settings&&typeof d.settings.currency==='string')S.settings.currency=txt(d.settings.currency,4);
+  await saveSettings();render();
+ },`已恢复 ${cs.length} 辆车、${rs.length} 条记录`);
+}
+async function wipe(){
+ if(!await ask(`确定清空全部数据？\n将删除 ${S.cars.size} 辆车、${S.rentals.size} 条出租记录、${S.bookings.size} 条预约、${S.maint.size} 条保养记录和 ${S.expenses.size} 笔其他支出。`,'继续',true))return;
+ if(!await ask('最后确认：清空后无法恢复（除非你有备份文件）。','永久清空',true))return;
+ await run(async()=>{for(const m of maints())await del('maint',m.id);for(const x of exps())await del('expenses',x.id);for(const b of bookings())await del('bookings',b.id);for(const r of rentals())await del('rentals',r.id);for(const c of cars())await del('cars',c.id)},'已清空全部数据');
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('[data-act]');if(!t)return;
+ if(e.target===$('#ov'))return;
+ const a=t.dataset.act,id=t.dataset.id;
+ switch(a){
+  case 'close':closeModal();break;
+  case 'addcar':carForm();break;
+  case 'edit':carForm(id);break;
+  case 'savecar':saveCar(id,t);break;
+  case 'delcar':delCar(id);break;
+  case 'rent':rentForm(id);break;
+  case 'saverent':saveRent(id,t);break;
+  case 'ret':returnForm(id);break;
+  case 'saveret':saveRet(id,t);break;
+  case 'hist':renderHistory(id);break;
+  case 'editr':editRental(id,t.dataset.from==='card');break;
+  case 'saveedit':saveEdit(id,t);break;
+  case 'delr':delRental(id);break;
+  case 'avail':{const c=S.cars.get(id);if(c)run(()=>put('cars',{...c,status:'ok',updatedAt:Date.now()}),'已恢复为可以出租');break}
+  case 'filter':filter=t.dataset.f;renderBoard();savePrefs();break;
+  case 'bview':bView=t.dataset.v;renderBoard();savePrefs();break;
+  case 'jump':{const el=document.getElementById('c-'+id);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1600)}break}
+  case 'mprev':case 'mnext':{const [y,m]=month.split('-').map(Number);const d=new Date(y,m-1+(a==='mprev'?-1:1),1);month=d.getFullYear()+'-'+pad(d.getMonth()+1);renderIncome();break}
+  case 'mnow':month=curYM();renderIncome();break;
+  case 'exjson':exportJSON();break;
+  case 'excsv':exportCSV();break;
+  case 'savecur':{const v=val('cur').slice(0,4);if(v===S.settings.currency)break;S.settings.currency=v;run(saveSettings,'货币符号已保存');render();break}
+  case 'wipe':wipe();break;
+  case 'tsel':{const p=t.dataset.p;document.querySelectorAll('#'+p+'type button').forEach(b=>b.setAttribute('aria-pressed',b===t));const x=$('#'+p+'chx');if(x)x.hidden=t.dataset.v!=='charter';const mx=$('#'+p+'mx');if(mx)mx.hidden=t.dataset.v!=='month';const g=$('#'+p+'type');if(g)g.dispatchEvent(new CustomEvent('tchange',{detail:t.dataset.v}));break}
+  case 'otype':oType=t.dataset.f;renderOrders();break;
+  case 'pay':payForm(id);break;
+  case 'addexp':expForm(id);break;
+  case 'qexp':expForm(null,null,t.dataset.cat);break;
+  case 'xaddrow':{const p=t.dataset.p;p_cur=p;$('#'+p+'xrows').insertAdjacentHTML('beforeend',exRowHtml('加油'));exBlockCalc(p);break}
+  case 'xdelrow':{const row=t.closest('.xrow'),p=t.dataset.p;if(row)row.remove();exBlockCalc(p);break}
+  case 'editexp':expForm(null,id);break;
+  case 'saveexp':saveExp(id,t);break;
+  case 'delexp':delExp(id);break;
+  case 'exxcsv':exportExpCSV();break;
+  case 'xcat':{document.querySelectorAll('#x_cats .chip').forEach(b=>b.setAttribute('aria-pressed',b===t));$('#x_cat').value=t.dataset.v;break}
+  case 'dep':depForm(id);break;
+  case 'savedep':saveDep(id,t);break;
+  case 'undodep':undoDep(id);break;
+  case 'depchip':{const i=$('#'+t.dataset.p+'dw');const cur=i.value.trim();const parts=cur?cur.split(/[、,，\s]+/):[];if(!parts.includes(t.dataset.v))i.value=(cur?cur+'、':'')+t.dataset.v;break}
+  case 'godep':oScope='all';oStat='deposit';oType='all';oQ='';$('#oq').value='';location.hash='#orders';scrollTo(0,0);renderOrdersView();break;
+  case 'savepay':savePay(id,t);break;
+  case 'cmenu':carMenu(id);break;
+  case 'copyintro':copyIntro(id);break;
+  case 'setoff':{const c=S.cars.get(id);if(c)run(()=>put('cars',{...c,status:'maint',updatedAt:Date.now()}),'已设为维修 / 暂停出租').then(closeModal);break}
+  case 'gobook':location.hash='#book';setTimeout(()=>{const e=$('#bookings');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},150);break;
+  case 'dur':{const p=t.dataset.p,sid=p==='b_'?'b_sd':p+'pd',st=val(sid);if(!okDate(st))break;const e=$('#'+p+'ed');e.value=addDays(st,+t.dataset.n);e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelectorAll('[data-act=dur][data-p="'+p+'"]').forEach(x=>x.setAttribute('aria-pressed',x===t));break}
+  case 'gounpaid':oScope='all';oStat='unpaid';oType='all';oQ='';$('#oq').value='';location.hash='#orders';scrollTo(0,0);renderOrdersView();break;
+  case 'dmode':{document.querySelectorAll('#b_dmode button').forEach(x=>x.setAttribute('aria-pressed',x===t));const d=t.dataset.v==='day';$('#b_discw').hidden=d;$('#b_dpdw').hidden=!d;(d?$('#b_dpd'):$('#b_disc')).dispatchEvent(new Event('input',{bubbles:true}));break}
+  case 'mons':{const i=$('#'+t.dataset.p+'mon');if(i){i.value=t.dataset.n;i.dispatchEvent(new Event('input',{bubbles:true}))}break}
+  case 'oscope':oScope=t.dataset.f;renderOrdersView();break;
+  case 'ostat':oStat=t.dataset.f;renderOrders();break;
+  case 'openr':{const r=S.rentals.get(id);if(r)editRental(id,true);break}
+  case 'addmt':maintForm(id);break;
+  case 'editmt':maintForm(null,id);break;
+  case 'savemt':saveMaint(id,t);break;
+  case 'delmt':delMaint(id);break;
+  case 'exmcsv':exportMaintCSV();break;
+  case 'mtchip':{const i=$('#m_items');const cur=i.value.trim();const parts=cur?cur.split(/[、,，\s]+/):[];if(!parts.includes(t.dataset.v)){i.value=(cur?cur+'、':'')+t.dataset.v}break}
+  case 'aquick':{const n=Math.max(1,diff(aS,aE));setRange(t.dataset.d,addDays(t.dataset.d,n));break}
+  case 'acopy':copyAvail();break;
+  case 'alen':setRange(aS,addDays(aS,+t.dataset.n));break;
+  case 'abook':bookForm(id,null,{sd:aS,ed:aE,pm:aPm,spm:aSpm});break;
+  case 'arent':rentForm(id,null,{ed:aE,pm:aPm,spm:aSpm});break;
+  case 'addbk':bookForm(id);break;
+  case 'editbk':bookForm(null,id);break;
+  case 'savebk':saveBook(id,t);break;
+  case 'convbk':convertBook(id);break;
+  case 'cancelbk':cancelBook(id);break;
+  case 'delbk':delBook(id);break;
+  case 'bfilter':bfilter=t.dataset.f;renderBook();break;
+  case 'offline':goLocal();break;
+ }
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#cf').hidden)return;if(!$('#ov').hidden)closeModal()}});
+init();
+}
+</script>
+<button id="upd" hidden style="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:50;border:0;border-radius:999px;background:#1240e0;color:#fff;font-weight:700;font-size:15px;padding:12px 20px;box-shadow:0 8px 24px rgba(18,64,224,.35);cursor:pointer">有新版本，点这里更新</button>
+<script>
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+ let reloading=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading)return;reloading=true;location.reload()});
+ navigator.serviceWorker.register('./sw.js').then(reg=>{
+  const offer=w=>{if(!w)return;const b=document.getElementById('upd');b.hidden=false;b.onclick=()=>{b.textContent='正在更新…';w.postMessage('skip')}};
+  if(reg.waiting&&navigator.serviceWorker.controller)offer(reg.waiting);
+  reg.addEventListener('updatefound',()=>{const w=reg.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)offer(w)})});
+  const check=()=>{if(navigator.onLine)reg.update().catch(()=>{})};
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+  setInterval(check,30*60*1000);
+ }).catch(()=>{});
+}
+</script>
+</body>
+</html>
