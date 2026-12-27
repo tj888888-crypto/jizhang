@@ -511,14 +511,14 @@ $('fm').addEventListener('submit',e=>{e.preventDefault();
   $('amt').focus();
 });
 $('cancel').onclick=()=>resetForm(false);
-/* ---------- 大额支出提醒：还欠多少钱 ---------- */
+/* ---------- 大额支出提醒（超过 200 人民币）：还欠多少钱 ---------- */
 const NAG=200;
 const egp=e=>ck(e)==='EGP'?e.amt:e.amt*rt(e),cny=e=>ck(e)==='CNY'?e.amt:e.amt/rt(e);
 function nag(e){
-  if(e.type!=='out'||e.cat==='还贷款'||e.src==='debt'||egp(e)<=NAG)return;
+  if(e.type!=='out'||e.cat==='还贷款'||e.src==='debt'||cny(e)<=NAG)return;
   const D=window.DEBT&&DEBT.total?DEBT.total():null;if(!D||D.owed<=0)return;
   const c=cny(e),hrs=D.daily>0?c/D.daily*24:0;
-  const big=all=>all.filter(x=>x.type==='out'&&x.cat!=='还贷款'&&x.src!=='debt'&&egp(x)>NAG);
+  const big=all=>all.filter(x=>x.type==='out'&&x.cat!=='还贷款'&&x.src!=='debt'&&cny(x)>NAG);
   const mon=e.date.slice(0,7),mm=big(S.entries.filter(x=>x.date&&x.date.startsWith(mon)));
   const monCny=mm.reduce((a,x)=>a+cny(x),0);
   const f2=n=>(Math.round(n*100)/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -527,7 +527,7 @@ function nag(e){
   $('nagLines').innerHTML=[
     D.daily>0?`你的欠款每天光利息就要 <b>¥${f2(D.daily)}</b>，这笔钱${hrs>=48?`相当于 <b>${money(hrs/24)} 天</b>`:`相当于 <b>${Math.max(1,Math.round(hrs))} 小时</b>`}的利息。`:'',
     `这笔钱拿去还债，就能少欠 <b>¥${money(c)}</b>。`,
-    `这个月超过 E£${NAG} 的支出已经有 <b>${mm.length} 笔</b>，合计约 <b>¥${money(monCny)}</b>。`
+    `这个月超过 ¥${NAG} 的支出已经有 <b>${mm.length} 笔</b>，合计约 <b>¥${money(monCny)}</b>。`
   ].filter(Boolean).map(t=>`<li>${t}</li>`).join('');
   $('nagUndo').onclick=()=>{delE(e.id);closeNag();toast('这笔已撤销')};
   $('nag').hidden=false;$('nagOk').focus();
