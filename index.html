@@ -388,6 +388,24 @@ textarea.f{min-height:64px;resize:vertical}
 <div id="hDlg" role="dialog" aria-modal="true" aria-label="换钱记录"><form class="sheet" id="hForm" novalidate></form></div>
 </div>
 
+<style>
+#nag{position:fixed;inset:0;z-index:40;background:rgba(10,14,18,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#nag .nb{background:var(--card);border-radius:20px;max-width:400px;width:100%;overflow:hidden;box-shadow:0 20px 50px -10px rgba(0,0,0,.5)}
+#nag .nh{background:#ffd84a;color:#101418;padding:18px 20px 16px}
+#nag .nh small{display:block;font-size:14px;font-weight:700}
+#nag .nh strong{display:block;font-size:clamp(32px,9vw,42px);font-weight:800;line-height:1.1;margin-top:2px;font-variant-numeric:tabular-nums}
+#nag .nc{padding:16px 20px 18px}
+#nag .ns{font-size:15px;margin:0 0 10px}#nag .ns b{color:var(--red)}
+#nag ul{margin:0 0 16px;padding-left:18px;font-size:15px;line-height:1.6}#nag li b{color:var(--red)}
+#nag .nbt{display:flex;gap:10px}
+#nag .nbt button{flex:1;min-height:48px;border-radius:12px;font-size:16px;font-weight:700;border:1.5px solid var(--ink);background:var(--ink);color:var(--card)}
+#nag .nbt button.g{background:transparent;color:var(--ink)}
+</style>
+<div id="nag" hidden role="dialog" aria-modal="true" aria-labelledby="nagT"><div class="nb">
+  <div class="nh"><small id="nagT">先别忘了，你还欠</small><strong id="nagBig"></strong></div>
+  <div class="nc"><p class="ns">刚才这笔：<b id="nagSpend"></b></p><ul id="nagLines"></ul>
+  <div class="nbt"><button type="button" class="g" id="nagUndo">撤销这笔</button><button type="button" id="nagOk">知道了，记下</button></div></div>
+</div></div>
 <div class="toast" id="toast"><span id="tMsg"></span><button id="tUndo">撤销</button></div>
 
 <script>
@@ -489,10 +507,33 @@ $('fm').addEventListener('submit',e=>{e.preventDefault();
   const en={...(old||{}),id:editId||(Date.now().toString(36)+Math.random().toString(36).slice(2,6)),book:'me',type,amt:n,cur,rate:old&&ck(old)===cur&&+old.rate>0?+old.rate:S.rate,cat,date:$('date').value||dayOff(0),note:$('note').value.trim(),ts:old?old.ts:Date.now()};
   putE(en);month=en.date.slice(0,7);
   if(old){const prev={...old};toast('已修改',()=>putE(prev));resetForm(false)}
-  else{toast(`已记：${en.cat} ${ms(n,cur)}`,()=>delE(en.id));resetForm($('keep').checked)}
+  else{toast(`已记：${en.cat} ${ms(n,cur)}`,()=>delE(en.id));resetForm($('keep').checked);nag(en)}
   $('amt').focus();
 });
 $('cancel').onclick=()=>resetForm(false);
+/* ---------- 大额支出提醒：还欠多少钱 ---------- */
+const NAG=200;
+const egp=e=>ck(e)==='EGP'?e.amt:e.amt*rt(e),cny=e=>ck(e)==='CNY'?e.amt:e.amt/rt(e);
+function nag(e){
+  if(e.type!=='out'||e.cat==='还贷款'||e.src==='debt'||egp(e)<=NAG)return;
+  const D=window.DEBT&&DEBT.total?DEBT.total():null;if(!D||D.owed<=0)return;
+  const c=cny(e),hrs=D.daily>0?c/D.daily*24:0;
+  const big=all=>all.filter(x=>x.type==='out'&&x.cat!=='还贷款'&&x.src!=='debt'&&egp(x)>NAG);
+  const mon=e.date.slice(0,7),mm=big(S.entries.filter(x=>x.date&&x.date.startsWith(mon)));
+  const monCny=mm.reduce((a,x)=>a+cny(x),0);
+  const f2=n=>(Math.round(n*100)/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  $('nagBig').textContent='¥'+f2(D.owed);
+  $('nagSpend').textContent=`${e.cat} ${ms(e.amt,ck(e))}${ck(e)==='EGP'?`（约 ¥${money(c)}）`:''}`;
+  $('nagLines').innerHTML=[
+    D.daily>0?`你的欠款每天光利息就要 <b>¥${f2(D.daily)}</b>，这笔钱${hrs>=48?`相当于 <b>${money(hrs/24)} 天</b>`:`相当于 <b>${Math.max(1,Math.round(hrs))} 小时</b>`}的利息。`:'',
+    `这笔钱拿去还债，就能少欠 <b>¥${money(c)}</b>。`,
+    `这个月超过 E£${NAG} 的支出已经有 <b>${mm.length} 笔</b>，合计约 <b>¥${money(monCny)}</b>。`
+  ].filter(Boolean).map(t=>`<li>${t}</li>`).join('');
+  $('nagUndo').onclick=()=>{delE(e.id);closeNag();toast('这笔已撤销')};
+  $('nag').hidden=false;$('nagOk').focus();
+}
+const closeNag=()=>{$('nag').hidden=true};
+$('nagOk').onclick=closeNag;$('nag').addEventListener('click',ev=>{if(ev.target.id==='nag')closeNag()});
 const startEdit=id=>{const e=S.entries.find(x=>x.id===id);if(!e)return;
   editId=id;cat=e.cat;setType(e.type);cat=e.cat;drawCats();
   $('amt').value=e.amt;setCur(ck(e));$('calc').textContent='';setDate(e.date);$('note').value=e.note||'';
@@ -750,7 +791,7 @@ $('#pgDebt').addEventListener('click',e=>{
     else{for(const p of Object.values(pays))if(p.loanId===ds.delloan)del('pay',p.id);del('loan',ds.delloan);openId=null}
   }
 });
-window.DEBT={payOf:id=>pays[id]||null,edit:id=>{if(pays[id])payForm(null,pays[id])}};
+window.DEBT={total:()=>{let owed=0,daily=0,n=0;for(const l of Object.values(loans)){const c=calc(l);if(c.owed>0){owed+=c.owed;daily+=c.daily;n++}}return{owed:r2(owed),daily,n}},payOf:id=>pays[id]||null,edit:id=>{if(pays[id])payForm(null,pays[id])}};
 render();connect();
 }
 </script>
