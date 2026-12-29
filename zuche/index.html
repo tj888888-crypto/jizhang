@@ -738,12 +738,14 @@ function rentForm(cid,bid,pre){
   const nd=Math.max(0,Math.round(N(insDE.value)));
   if(insH)insH.innerHTML=nd?`${nd} 天 × ${money(INS_DAY)} = ${money(nd*INS_DAY)}${insT?` · <button type="button" class="linkbtn" style="color:var(--blue)" data-ins="auto">改回跟租期一样</button>`:''} · <button type="button" class="linkbtn" style="color:var(--blue)" data-ins="none">不买保险</button>`:`不买保险${insD?` · <button type="button" class="linkbtn" style="color:var(--blue)" data-ins="auto">按租期 ${insD} 天买</button>`:''}`;
   const pr=calcPrice('r_',pd,ed);if($('#r_full').checked)$('#r_paid').value=pr.total;
+  {const bb=b||bkFor(cid,val('r_cus'),pd,ed),dj=bb?N(bb.deposit):0,dp=N(val('r_dep')),el=$('#r_sum');
+   if(el&&pr.priceDays&&(dj||dp))el.insertAdjacentHTML('beforeend',`${dj?`<div class="pl"><span>− 预约时已收定金</span><b class="num" style="color:var(--ok)">－ ${money(dj)}</b></div>`:''}${dp?`<div class="pl"><span>＋ 押金（以后退，不算收入）</span><b class="num">＋ ${money(dp)}</b></div>`:''}<div class="pl tt" style="border-top:2px solid var(--ink)"><span>取车时客人要付</span><b class="num" style="color:#c2410c">${money(r2(pr.total-dj+dp))}</b></div><div class="pl" style="font-size:12px"><span>本次应收 = 租金 + 保险（算收入）；客人要付 = 应收 − 定金 + 押金，和报价单的总价一致</span></div>`)}
   const cf=okDate(pd)&&okDate(ed)?pendingOf(cid).filter(x=>x.id!==bid&&overlap(pd,effEnd(ed,isPm('r_ed')),x.startDate,bEnd(x))):[];const bw=$('#r_bkw');bw.hidden=!cf.length;bw.textContent=cf.length?'注意：这段时间与预约冲突——'+cf.map(x=>x.customer+'（'+x.startDate+' 至 '+x.endDate+'）').join('、'):'';
   const k=$('#r_km').value;const w=$('#r_kmw');const lr=lastReturn(cid);
   if(k!==''&&lr&&N(k)<N(lr.returnMileage)){w.textContent='比上次还车里程 '+km(lr.returnMileage)+' 还小，请核对';w.className='warn'}
   else if(k!==''&&lr&&N(k)>N(lr.returnMileage)){w.textContent='比上次还车（'+md(lr.returnDate)+'，'+km(lr.returnMileage)+'）多了 '+km(N(k)-N(lr.returnMileage))+'，记为私用里程';w.className='priv'}
   else if(k!==''&&N(k)<N(c.mileage)){w.textContent='比车辆当前里程 '+km(c.mileage)+' 还小，请确认';w.className='warn'}else{w.textContent='';w.className=''}};
- ['r_pd','r_pdpm','r_ed','r_edpm','r_km','r_amt','r_up','r_insd','r_disc','r_full','r_mon','r_mrate'].forEach(i=>$('#'+i).addEventListener('input',upd));
+ ['r_pd','r_pdpm','r_ed','r_edpm','r_km','r_amt','r_up','r_insd','r_disc','r_full','r_dep','r_mon','r_mrate'].forEach(i=>$('#'+i).addEventListener('input',upd));
  $('#r_paid').addEventListener('input',()=>{$('#r_full').checked=false});
  $('#r_cus').addEventListener('change',()=>{const ph=custPhone(val('r_cus'));if(ph&&!val('r_tel'))$('#r_tel').value=ph});upd();
 }
@@ -839,7 +841,7 @@ const depLine=r=>N(r.deposit)>0?(r.depositStatus==='refunded'?`<span class="when
 function payForm(rid){
  const r=S.rentals.get(rid);if(!r)return;const c=S.cars.get(r.carId),o=owe(r)||Math.max(0,rIncome(r)-rPaid(r));
  const body=`<div class="info"><div><span>客户</span><b>${esc(r.customer)}${typeTag(r)}</b>${r.phone?`<span class="when">${esc(r.phone)}</span>`:''}</div><div><span>车辆</span><b>${c?esc(c.name):'—'}</b></div><div><span>租期</span><b class="num">${esc(r.pickupDate)} 至 ${esc(r.returned?r.returnDate:r.expectedReturn)}</b></div></div>
- <div class="calc"><div><span>应收合计</span><b class="num">${money(rIncome(r))}</b></div><div><span>已收</span><b class="num">${money(rPaid(r))}</b></div><div class="owe"><span>还没收到</span><b class="num">${money(o)}</b></div></div>
+ <div class="calc"><div><span>应收合计</span><b class="num">${money(rIncome(r))}</b></div><div><span>已收</span><b class="num">${money(rPaid(r))}</b></div><div class="owe"><span>还没收到</span><b class="num">${money(o)}</b></div></div>${!r.returned&&depHeld(r)?`<p class="muted" style="margin:10px 0 0">押金 ${money(r.deposit)} 另算，不在应收里（以后退还）。</p>`:''}
  <div class="fg" style="margin-top:16px">${fld('p_amt','这次收到多少 *','number',o||'',numA)}${fld('p_date','收款日期','date',today())}</div><div class="err" id="err" hidden></div>`;
  openModal('登记收款',body,`<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="savepay" data-id="${esc(rid)}">确认收款</button>`);
 }
