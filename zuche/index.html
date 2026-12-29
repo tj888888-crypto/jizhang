@@ -661,12 +661,13 @@ const numA='inputmode="decimal" min="0" step="any"';
 const r2=n=>Math.round(n*100)/100;
 const suggestAmt=(c,sd,ed,pm,spm)=>{if(!c||!okDate(sd)||!okDate(ed)||diff(sd,ed)<0)return null;const v=suggest(c,billDays(sd,ed,pm,spm));return v===''?null:r2(v)};
 const priceFields=(p,amt,unit,ins,disc,req)=>`${fld(p+'amt','租金金额'+(req?' *':''),'number',amt??'',numA)}<label class="f"><span>单价（每天）· 选填</span><input id="${p}up" type="number" ${numA} value="${N(unit)?esc(unit):''}" placeholder="只做记录，不影响计算"></label>${fld(p+'ins','保险费 · 选填','number',N(ins)?ins:'',numA)}${fld(p+'disc','优惠金额 · 选填','number',N(disc)?disc:'',numA)}`;
-function calcPrice(p,sd,ed){
+function rX(b,cid,pd,ed){const bb=b||bkFor(cid,val('r_cus'),pd,ed);return {dj:bb?N(bb.deposit):0,dep:N(val('r_dep'))}}
+function calcPrice(p,sd,ed,x){
  const rent=N(val(p+'amt')),up=N(val(p+'up')),ins=N(val(p+'ins')),dc=N(val(p+'disc'));
  const days=okDate(sd)&&okDate(ed)&&diff(sd,ed)>=0?billDays(sd,ed,isPm(p+'ed'),spmOf(p)):0,tot=r2(rent+ins-dc);let err='';
  if(rent<0||up<0||ins<0||dc<0)err='金额不能为负数';else if(dc>rent+ins)err='优惠金额不能大于租金加保险费';
  const el=$('#'+p+'sum');
- if(el)el.innerHTML=`<div class="pl"><span>租金${monthSel(p)?'（'+monthSel(p).n+' 个月 · '+days+' 天）':days?'（'+days+' 天'+(isPm(p+'ed')&&!spmOf(p)&&diff(sd,ed)>=1?'，上午取车·下午还车多算 1 天':'')+'）':''}</span><b class="num">${money(rent)}</b></div>${ins?`<div class="pl"><span>保险${(()=>{const d=document.getElementById(p+'insd');return d&&N(d.value)?'（'+N(d.value)+' 天 × '+money(INS_DAY)+'）':''})()}</span><b class="num">＋ ${money(ins)}</b></div>`:''}${dc?`<div class="pl"><span>优惠</span><b class="num" style="color:var(--ok)">－ ${money(dc)}</b></div>`:''}<div class="pl tt"><span>本次应收</span><b class="num">${money(tot)}</b></div>${err?`<div class="pl" style="color:var(--busy);font-weight:600">${err}</div>`:''}`;
+ if(el)el.innerHTML=`<div class="pl"><span>租金${monthSel(p)?'（'+monthSel(p).n+' 个月 · '+days+' 天）':days?'（'+days+' 天'+(isPm(p+'ed')&&!spmOf(p)&&diff(sd,ed)>=1?'，上午取车·下午还车多算 1 天':'')+'）':''}</span><b class="num">${money(rent)}</b></div>${dc?`<div class="pl"><span>优惠</span><b class="num" style="color:var(--ok)">－ ${money(dc)}</b></div>`:''}${x?`${x.dj?`<div class="pl"><span>定金（预约时已收）</span><b class="num" style="color:var(--ok)">－ ${money(x.dj)}</b></div>`:''}${ins?`<div class="pl"><span>保险${(()=>{const d=document.getElementById(p+'insd');return d&&N(d.value)?'（'+N(d.value)+' 天 × '+money(INS_DAY)+'）':''})()}</span><b class="num">＋ ${money(ins)}</b></div>`:''}${x.dep?`<div class="pl"><span>押金</span><b class="num">＋ ${money(x.dep)}</b></div>`:''}<div class="pl tt"><span>本次应收</span><b class="num">${money(r2(tot-x.dj+x.dep))}</b></div>${x.dj||x.dep?`<div class="pl" style="font-size:12px"><span>算进收入的是 租金 + 保险 ${money(tot)}${x.dep?'；押金以后要退，不算收入':''}</span></div>`:''}`:`${ins?`<div class="pl"><span>保险${(()=>{const d=document.getElementById(p+'insd');return d&&N(d.value)?'（'+N(d.value)+' 天 × '+money(INS_DAY)+'）':''})()}</span><b class="num">＋ ${money(ins)}</b></div>`:''}<div class="pl tt"><span>本次应收</span><b class="num">${money(tot)}</b></div>`}${err?`<div class="pl" style="color:var(--busy);font-weight:600">${err}</div>`:''}`;
  return {unitPrice:up,priceDays:days,insurance:ins,discount:dc,listPrice:rent,total:tot,err};
 }
 const priceTag=x=>{const p=[];if(N(x.unitPrice))p.push(`单价 ${money(x.unitPrice)}/天`);if(N(x.insurance))p.push(`保险 ${money(x.insurance)}`);if(N(x.discount))p.push(`优惠 ${money(x.discount)}`);return p.length?`<span class="when">${p.join(' · ')}</span>`:''};
@@ -737,9 +738,7 @@ function rentForm(cid,bid,pre){
   const insD=okDate(pd)&&okDate(ed)&&diff(pd,ed)>=0?billDays(pd,ed,isPm('r_ed'),isPm('r_pd')):0;if(!insT&&insD)insDE.value=insD;syncIns();
   const nd=Math.max(0,Math.round(N(insDE.value)));
   if(insH)insH.innerHTML=nd?`${nd} 天 × ${money(INS_DAY)} = ${money(nd*INS_DAY)}${insT?` · <button type="button" class="linkbtn" style="color:var(--blue)" data-ins="auto">改回跟租期一样</button>`:''} · <button type="button" class="linkbtn" style="color:var(--blue)" data-ins="none">不买保险</button>`:`不买保险${insD?` · <button type="button" class="linkbtn" style="color:var(--blue)" data-ins="auto">按租期 ${insD} 天买</button>`:''}`;
-  const pr=calcPrice('r_',pd,ed);if($('#r_full').checked)$('#r_paid').value=pr.total;
-  {const bb=b||bkFor(cid,val('r_cus'),pd,ed),dj=bb?N(bb.deposit):0,dp=N(val('r_dep')),el=$('#r_sum');
-   if(el&&pr.priceDays&&(dj||dp))el.insertAdjacentHTML('beforeend',`${dj?`<div class="pl"><span>− 预约时已收定金</span><b class="num" style="color:var(--ok)">－ ${money(dj)}</b></div>`:''}${dp?`<div class="pl"><span>＋ 押金（以后退，不算收入）</span><b class="num">＋ ${money(dp)}</b></div>`:''}<div class="pl tt" style="border-top:2px solid var(--ink)"><span>取车时客人要付</span><b class="num" style="color:#c2410c">${money(r2(pr.total-dj+dp))}</b></div><div class="pl" style="font-size:12px"><span>本次应收 = 租金 + 保险（算收入）；客人要付 = 应收 − 定金 + 押金，和报价单的总价一致</span></div>`)}
+  const pr=calcPrice('r_',pd,ed,rX(b,cid,pd,ed));if($('#r_full').checked)$('#r_paid').value=pr.total;
   const cf=okDate(pd)&&okDate(ed)?pendingOf(cid).filter(x=>x.id!==bid&&overlap(pd,effEnd(ed,isPm('r_ed')),x.startDate,bEnd(x))):[];const bw=$('#r_bkw');bw.hidden=!cf.length;bw.textContent=cf.length?'注意：这段时间与预约冲突——'+cf.map(x=>x.customer+'（'+x.startDate+' 至 '+x.endDate+'）').join('、'):'';
   const k=$('#r_km').value;const w=$('#r_kmw');const lr=lastReturn(cid);
   if(k!==''&&lr&&N(k)<N(lr.returnMileage)){w.textContent='比上次还车里程 '+km(lr.returnMileage)+' 还小，请核对';w.className='warn'}
@@ -758,7 +757,7 @@ async function saveRent(cid,btn){
  if(diff(pd,ed)<0)return showErr('预计还车日期不能早于取车日期');
  if(k===''||N(k)<0)return showErr('请填写出租时的车辆里程');
  if(val('r_amt')==='')return showErr('请填写租金金额');
- const pr=calcPrice('r_',pd,ed);if(pr.err)return showErr(pr.err);
+ const pr=calcPrice('r_',pd,ed,rX(bk,cid,pd,ed));if(pr.err)return showErr(pr.err);
  if(N(val('r_paid'))<0)return showErr('已收金额不能为负数');
  const xb=exBlockRead('r_');if(xb.err)return showErr(xb.err);
  const r={id:uid(),carId:cid,customer:cus,phone:val('r_tel'),pickupDate:pd,pickupPm:isPm('r_pd'),expectedReturn:ed,expectedPm:isPm('r_ed'),pickupMileage:N(k),unitPrice:pr.unitPrice,priceDays:pr.priceDays,insurance:pr.insurance,insDays:Math.max(0,Math.round(N(val('r_insd')))),discount:pr.discount,listPrice:pr.listPrice,rentAmount:pr.total,paidAmount:N(val('r_paid')),deposit:N(val('r_dep')),note:val('r_note'),returned:false,createdAt:Date.now(),...readType('r_')};if(bk)r.bookingId=bk.id;
@@ -841,7 +840,7 @@ const depLine=r=>N(r.deposit)>0?(r.depositStatus==='refunded'?`<span class="when
 function payForm(rid){
  const r=S.rentals.get(rid);if(!r)return;const c=S.cars.get(r.carId),o=owe(r)||Math.max(0,rIncome(r)-rPaid(r));
  const body=`<div class="info"><div><span>客户</span><b>${esc(r.customer)}${typeTag(r)}</b>${r.phone?`<span class="when">${esc(r.phone)}</span>`:''}</div><div><span>车辆</span><b>${c?esc(c.name):'—'}</b></div><div><span>租期</span><b class="num">${esc(r.pickupDate)} 至 ${esc(r.returned?r.returnDate:r.expectedReturn)}</b></div></div>
- <div class="calc"><div><span>应收合计</span><b class="num">${money(rIncome(r))}</b></div><div><span>已收</span><b class="num">${money(rPaid(r))}</b></div><div class="owe"><span>还没收到</span><b class="num">${money(o)}</b></div></div>${!r.returned&&depHeld(r)?`<p class="muted" style="margin:10px 0 0">押金 ${money(r.deposit)} 另算，不在应收里（以后退还）。</p>`:''}
+ ${(()=>{const dp=!r.returned&&depHeld(r)?N(r.deposit):0,bk=r.bookingId?S.bookings.get(r.bookingId):null,dj=bk?Math.min(N(bk.deposit),rPaid(r)):0;return `<div class="calc"><div><span>本次应收</span><b class="num">${money(r2(rIncome(r)-dj+dp))}</b></div><div><span>已收</span><b class="num">${money(r2(rPaid(r)-dj+dp))}</b></div>`})()}<div class="owe"><span>还没收到</span><b class="num">${money(o)}</b></div></div>${(()=>{const dp=!r.returned&&depHeld(r)?N(r.deposit):0,bk=r.bookingId?S.bookings.get(r.bookingId):null,dj=bk?Math.min(N(bk.deposit),rPaid(r)):0;return dj||dp?`<p class="muted" style="margin:10px 0 0">本次应收 = 租金 ${money(r2(rIncome(r)-N(r.insurance)))}${dj?' − 定金 '+money(dj):''}${N(r.insurance)?' + 保险 '+money(r.insurance):''}${dp?' + 押金 '+money(dp):''}${dj?'；定金预约时已收':''}${dp?'；押金以后退，不算收入':''}</p>`:''})()}
  <div class="fg" style="margin-top:16px">${fld('p_amt','这次收到多少 *','number',o||'',numA)}${fld('p_date','收款日期','date',today())}</div><div class="err" id="err" hidden></div>`;
  openModal('登记收款',body,`<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="savepay" data-id="${esc(rid)}">确认收款</button>`);
 }
