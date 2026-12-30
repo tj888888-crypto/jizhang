@@ -357,7 +357,8 @@ const okDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s);
 const pd=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
 const today=()=>fmtD(new Date());
 const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return fmtD(d)};
-const diff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const _dn=new Map(),dayN=s=>{let v=_dn.get(s);if(v===undefined){const [y,m,d]=String(s).split('-').map(Number);v=Math.round(Date.UTC(y,(m||1)-1,d||1)/864e5);if(_dn.size>5000)_dn.clear();_dn.set(s,v)}return v};
+const diff=(a,b)=>dayN(b)-dayN(a);
 const curYM=()=>today().slice(0,7);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const N=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
@@ -366,7 +367,8 @@ const ymLabel=ym=>{const [y,m]=ym.split('-');return y+'年'+Number(m)+'月'};
 const safePhoto=p=>typeof p==='string'&&p.startsWith('data:image/')?p:'';
 const CAR='<svg viewBox="0 0 160 80" aria-hidden="true"><path d="M16 56h128c4 0 6-3 6-6v-9c0-5-3-8-8-9l-24-4-17-13c-3-2-7-3-11-3H58c-4 0-8 1-11 4L35 28l-14 3c-5 1-8 5-8 10v9c0 4 1 6 3 6z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M52 27l9-9h22l14 9z" fill="currentColor" opacity=".25"/><circle cx="46" cy="57" r="10" fill="var(--zone)" stroke="currentColor" stroke-width="3"/><circle cx="116" cy="57" r="10" fill="var(--zone)" stroke="currentColor" stroke-width="3"/></svg>';
 
-const S={cars:new Map(),rentals:new Map(),bookings:new Map(),maint:new Map(),expenses:new Map(),settings:{currency:'¥',lastBackup:0},mode:'loading',db:null,dl:null,ready:false,hist:null,note:''};
+class RMap extends Map{set(k,v){this._ix=null;return super.set(k,v)}delete(k){this._ix=null;return super.delete(k)}clear(){this._ix=null;return super.clear()}}
+const S={cars:new Map(),rentals:new RMap(),bookings:new Map(),maint:new Map(),expenses:new Map(),settings:{currency:'¥',lastBackup:0},mode:'loading',db:null,dl:null,ready:false,hist:null,note:''};
 let bView='card',bQ='',prefRef=null,prefSaved='',aEx=new Set();
 try{const x=JSON.parse(localStorage.getItem('rb_avex')||'[]');if(Array.isArray(x))aEx=new Set(x.map(String))}catch(e){}
 try{bView=localStorage.getItem('rb_view')==='list'?'list':'card'}catch(e){}
@@ -381,7 +383,7 @@ try{const f=localStorage.getItem('rb_filter');if(f&&/^(all|ok|rent|due|charter|o
 /* ---------- 计算 ---------- */
 const cars=()=>[...S.cars.values()];
 const rentals=()=>[...S.rentals.values()];
-const rentalsOf=cid=>rentals().filter(r=>r.carId===cid);
+const rentalsOf=cid=>{const M=S.rentals;if(!M._ix){M._ix=new Map();for(const r of M.values()){let a=M._ix.get(r.carId);if(!a)M._ix.set(r.carId,a=[]);a.push(r)}}return (M._ix.get(cid)||[]).slice()};
 const bookings=()=>[...S.bookings.values()];
 const maints=()=>[...S.maint.values()];
 const exps=()=>[...S.expenses.values()];
@@ -407,7 +409,7 @@ const md=s=>String(s||'').slice(5).replace('-','/');
 function bkWhen(b){const d=diff(today(),b.startDate);if(d<0)return ['late','已过取车日 '+(-d)+' 天'];if(d===0)return ['hot','今天取车'];if(d===1)return ['hot','明天取车'];if(d<=3)return ['hot',d+' 天后取车'];return ['','还有 '+d+' 天']}
 const soonBk=b=>b&&b.status==='pending'&&diff(today(),b.startDate)<=3;
 const bkSoonTxt=b=>{const d=diff(today(),b.startDate);return d<0?'已过取车日':d===0?'今天取车':d===1?'明天取车':d+' 天后取车'};
-const activeOf=cid=>rentals().find(r=>r.carId===cid&&!r.returned);
+const activeOf=cid=>rentalsOf(cid).find(r=>!r.returned);
 const ST={ok:'可以出租',busy:'正在出租',due:'即将还车',off:'维修/暂停'};
 function carState(c){const a=activeOf(c.id);if(a){const d=diff(today(),a.expectedReturn);return {k:d<=1?'due':'busy',a,d}}return {k:c.status==='maint'?'off':'ok'}}
 const billDays=(s,e,pm,spm)=>Math.max(1,diff(s,e)+(pm&&!spm?1:0));
@@ -471,7 +473,7 @@ const isNet=e=>!navigator.onLine||!e||['timeout','unavailable','revoked','not_gr
 function cloudWrite(op){const ref=op.col==='settings'?S.db.doc('settings/main'):S.db.collection(op.col).doc(op.id);return op.op==='del'?ref.delete():ref.set(op.data)}
 function overlay(col,m){pend.forEach(p=>{if(p.col===col){if(p.op==='del')m.delete(p.id);else m.set(p.id,p.data)}})}
 async function flushPend(){if(pendBusy||S.mode!=='cloud'||!pend.length)return;pendBusy=true;let n=0;
- try{while(pend.length){const op=pend[0];try{await withTimeout(cloudWrite(op),8000)}catch(e){if(isNet(e))break;console.warn('同步跳过',e)}pend.shift();n++;await savePend()}}
+ try{while(pend.length){const op=pend[0];try{await withTimeout(cloudWrite(op),8000)}catch(e){if(isNet(e))break;console.warn('同步跳过',e);toast('有一条改动云端不接受，已跳过：'+errMsg(e).replace('保存失败：',''),true)}pend.shift();n++;await savePend()}}
  finally{pendBusy=false;render();if(n&&!pend.length)toast('离线时的改动已同步到云端')}}
 async function syncedWrite(op,undo){saveCache();
  if(S.mode==='offline'){queue(op);render();return}
@@ -484,6 +486,8 @@ async function del(col,id){const m=mapOf(col),prev=m.get(id);m.delete(id);render
  try{await saveLocal()}catch(e){if(prev)m.set(id,prev);render();throw e}}
 async function saveSettings(){if(isSynced())return syncedWrite({op:'set',col:'settings',id:'main',data:JSON.parse(JSON.stringify(S.settings))},()=>{});else await saveLocal()}
 window.addEventListener('online',()=>{flushPend()});setInterval(()=>{if(pend.length)flushPend()},30000);
+let dayNow=today();function dayCheck(){const t=today();if(t===dayNow)return;const was=dayNow;dayNow=t;$('#today').textContent='今天 '+t.replace(/-/g,'.');if(aS<t){const n=Math.max(1,diff(aS,aE));aS=t;aE=addDays(t,n)}if(month===was.slice(0,7))month=t.slice(0,7);render()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)dayCheck()});setInterval(dayCheck,60000);
 function errMsg(e){const c=e&&e.code;if(c==='invalid_argument')return '保存失败：没有修改权限，或照片太大';if(c==='quota_exceeded')return '保存失败：存储空间已满';if(c==='resource_exhausted')return '操作太频繁，请稍后再试';return '保存失败：'+(e&&e.message||'未知错误')}
 async function run(fn,ok){try{await fn();if(ok)toast(ok);return true}catch(e){console.error(e);toast(errMsg(e),true);return false}}
 
@@ -760,6 +764,9 @@ async function saveRent(cid,btn){
  const pr=calcPrice('r_',pd,ed,rX(bk,cid,pd,ed));if(pr.err)return showErr(pr.err);
  if(N(val('r_paid'))<0)return showErr('已收金额不能为负数');
  const xb=exBlockRead('r_');if(xb.err)return showErr(xb.err);
+ {const w=[];if(N(k)<N(c.mileage))w.push('出租里程 '+km(N(k))+' 比车辆现在的里程 '+km(N(c.mileage))+' 少了 '+km(N(c.mileage)-N(k))+'，是不是输错了？');
+  const cf=pendingOf(cid).filter(x=>(!bk||x.id!==bk.id)&&overlap(pd,effEnd(ed,isPm('r_ed')),x.startDate,bEnd(x)));if(cf.length)w.push('这段时间这辆车已有预约：'+cf.map(x=>x.customer+'（'+x.startDate+' 至 '+x.endDate+'）').join('、'));
+  if(w.length&&!await ask(w.join('\n\n')+'\n\n还要继续登记出租吗？','继续登记'))return}
  const r={id:uid(),carId:cid,customer:cus,phone:val('r_tel'),pickupDate:pd,pickupPm:isPm('r_pd'),expectedReturn:ed,expectedPm:isPm('r_ed'),pickupMileage:N(k),unitPrice:pr.unitPrice,priceDays:pr.priceDays,insurance:pr.insurance,insDays:Math.max(0,Math.round(N(val('r_insd')))),discount:pr.discount,listPrice:pr.listPrice,rentAmount:pr.total,paidAmount:N(val('r_paid')),deposit:N(val('r_dep')),note:val('r_note'),returned:false,createdAt:Date.now(),...readType('r_')};if(bk)r.bookingId=bk.id;
  btn.disabled=true;
  let xt=0;
@@ -775,7 +782,7 @@ function retCalc(r,p){
  if(rk!==''&&N(rk)<pk)err='还车里程（'+km(N(rk))+'）不能小于出租时里程（'+km(pk)+'），不能保存';
  else if(okDate(rd)&&okDate(pdt)&&diff(pdt,rd)<0)err='实际还车日期不能早于取车日期';
  const drive=rk===''?null:N(rk)-pk,days=okDate(rd)&&okDate(pdt)?billDays(pdt,rd,isPm(p+'rd'),p==='e_'?isPm('e_pd'):!!r.pickupPm):null;
- const box=$('#'+p+'calc');if(box)box.innerHTML=`<div><span>本次行驶里程</span><b class="num">${drive==null?'—':km(drive)}</b></div><div><span>出租天数</span><b class="num">${days==null?'—':days+' 天'}</b></div><div class="tot"><span>本次总收入</span><b class="num">${money(rent+fee)}</b></div><div><span>已收</span><b class="num">${money(rc)}</b></div><div class="${left>0?'owe':''}"><span>${left>0?'还没收到':left<0?'多收':'未收'}</span><b class="num">${money(Math.abs(left))}</b></div>`;
+ const box=$('#'+p+'calc');if(box)box.innerHTML=`<div><span>本次行驶里程</span><b class="num">${drive==null?'—':km(drive)}</b></div><div><span>出租天数</span><b class="num">${days==null?'—':days+' 天'}</b></div><div class="tot"><span>租金 + 其他费用</span><b class="num">${money(rent+fee)}</b></div><div><span>已收</span><b class="num">${money(rc)}</b></div><div class="${left>0?'owe':''}"><span>${left>0?'还没收到':left<0?'多收':'未收'}</span><b class="num">${money(Math.abs(left))}</b></div>`;
  if(!err&&rc<0)err='已收金额不能为负数';
  showErr(err);return err;
 }
@@ -832,7 +839,7 @@ function depForm(rid){
 async function saveDep(rid,btn){const r=S.rentals.get(rid);if(!r)return;const e=depCalc('d_',r);if(e)return showErr(e);
  const nr={...r,...depData('d_',r)};if(nr.depositDeduct>0&&!nr.depositReason)return showErr('有扣款，请填写扣款原因');
  btn.disabled=true;if(await run(()=>put('rentals',nr),nr.depositDeduct>0?'押金已退 '+(S.settings.currency||'')+nr.depositRefund+'，扣 '+(S.settings.currency||'')+nr.depositDeduct:'押金已全额退还'))closeModal();else btn.disabled=false}
-async function undoDep(rid){const r=S.rentals.get(rid);if(!r)return;if(!await ask('把这单押金改回「未退」？扣款会从收入中去掉。','改回未退',true))return;
+async function undoDep(rid){const r=S.rentals.get(rid);if(!r)return;if(!await ask('把这单押金改回「未退」？押金会重新全额算进收入。','改回未退',true))return;
  const nr={...r,depositStatus:'held',depositRefund:0,depositDeduct:0,depositReason:'',depositDate:''};await run(()=>put('rentals',nr),'已改回未退');closeModal()}
 const depLine=r=>N(r.deposit)>0?(r.depositStatus==='refunded'?`<span class="when" style="color:var(--ok)">押金 ${money(r.deposit)} 已退 ${money(r.depositRefund)}${N(r.depositDeduct)?`，扣 ${money(r.depositDeduct)}${r.depositReason?'（'+esc(r.depositReason)+'）':''}`:''}</span>`:`<span class="when hot">押金 ${money(r.deposit)} ${r.returned?'待退':'（未退）'}</span>`):'';
 
@@ -1098,6 +1105,7 @@ async function saveBook(bid,btn){
  const pr=bookCalc(sd,ed);if(pr.err)return showErr(pr.err);
  const cf=pendingOf(cid).filter(x=>x.id!==bid&&overlap(sd,effEnd(ed,isPm('b_ed')),x.startDate,bEnd(x)));
  if(cf.length)return showErr('这辆车在这段时间已有预约：'+cf.map(x=>x.customer+'（'+x.startDate+' 至 '+x.endDate+'）').join('、')+'，请换车或改日期');
+ {const a=activeOf(cid);if(a&&overlap(sd,effEnd(ed,isPm('b_ed')),a.pickupDate,a.expectedReturn<today()?addDays(today(),1):effEnd(a.expectedReturn,a.expectedPm))&&!await ask('这辆车现在租给了 '+a.customer+'，预计 '+a.expectedReturn+pmT(a.expectedPm)+' 还车，和这个预约的日期重叠。\n\n还要保存这个预约吗？','保存预约'))return}
  const b={...(old||{}),id:bid||uid(),carId:cid,customer:cus,phone:val('b_tel'),startDate:sd,startPm:isPm('b_sd'),endDate:ed,endPm:isPm('b_ed'),unitPrice:pr.unitPrice,priceDays:pr.priceDays,insDays:pr.insDays,insurance:pr.insurance,discount:pr.discount,discMode:pr.discMode,discPerDay:pr.discPerDay,listPrice:pr.listPrice,amount:pr.total,deposit:N(val('b_dep')),depositAt:N(val('b_dep'))>0?(old&&N(old.deposit)>0&&old.depositAt?old.depositAt:today()):'',note:val('b_note'),status:old?.status||'pending',createdAt:old?.createdAt||Date.now(),updatedAt:Date.now(),...readType('b_')};
  btn.disabled=true;if(await run(()=>put('bookings',b),old?'预约已修改':'预约已保存：'+cus+' '+md(sd)+' 取车'))closeModal();else btn.disabled=false;
 }
