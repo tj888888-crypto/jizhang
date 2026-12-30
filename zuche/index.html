@@ -33,6 +33,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}.btn.dng{color:var(--busy)}.btn.dng.solid{background:var(--busy);border-color:var(--busy);color:#fff}.btn.ghost{background:transparent}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.slipv{margin-top:14px;background:var(--zone,#f1f5f9);border-radius:12px;padding:10px;text-align:center}.slipv img{max-width:100%;width:420px;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -1065,6 +1066,46 @@ function quoteFromRental(rid){const r=S.rentals.get(rid);if(!r)return;const c=S.
  copyQuote(quoteText({car:c?c.name:'',sd:r.pickupDate,spm:!!r.pickupPm,ed:r.expectedReturn,pm:!!r.expectedPm,list,unit:N(r.unitPrice),months:typeOf(r)==='month'?N(r.months):0,mrate:N(r.monthRate),ins:N(r.insurance),disc:N(r.discount),dep:N(r.deposit),charter:typeOf(r)==='charter',dj:bk?N(bk.deposit):(N(r.paidAmount)<N(r.rentAmount)?N(r.paidAmount):0)}))}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act=rquote],[data-act=quoter]');if(!b)return;if(b.dataset.act==='rquote')quoteFromForm(b.dataset.id,b.dataset.b);else quoteFromRental(b.dataset.id)});
 
+/* ---------- 预约确认单 ---------- */
+const SLIP_NOTE='取车时请带护照（或身份证）和驾照。\n押金在还车验车后退还，其中 500 为违章押金，一周内无违章退还。';
+function slipData(b){const c=S.cars.get(b.carId),cur=String(S.settings.currency||''),f=v=>cur+Number(r2(v)).toLocaleString('zh-CN',{maximumFractionDigits:2}),W='日一二三四五六',dl=d=>{if(!okDate(d))return '—';const x=pd(d);return x.getFullYear()+'年'+(x.getMonth()+1)+'月'+x.getDate()+'日（周'+W[x.getDay()]+'）'};
+ const ch=typeOf(b)==='charter',days=okDate(b.startDate)&&okDate(b.endDate)?billDays(b.startDate,b.endDate,!!b.endPm,!!b.startPm):0,ins=ch?0:N(b.insurance),disc=N(b.discount),list=b.listPrice!=null?N(b.listPrice):r2(N(b.amount)-ins+disc),total=r2(list+ins-disc),dj=N(b.deposit);
+ const dv=val('sl_dep'),dep=ch?0:(dv!==''?Math.max(0,N(dv)):(N(b.insDays)>0||ins>0?500:3000)),pay=r2(total-dj+dep);
+ const u=N(b.unitPrice),rl=typeOf(b)==='month'&&N(b.months)>0&&N(b.monthRate)>0?f(b.monthRate)+' × '+b.months+' 个月 = '+f(list):u>0&&days&&Math.abs(u*days-list)<.01?f(u)+' × '+days+' 天 = '+f(list):f(list);
+ const rows=[['客户',b.customer+(b.phone?'  '+b.phone:'')],['车辆',c?c.name:'—'],['类型',TYPES[typeOf(b)]],['取车',dl(b.startDate)+(b.startPm?'下午':'上午')],['还车',dl(b.endDate)+(b.endPm?'下午':'上午')],['租期','共 '+days+' 天']];
+ if(ch&&(b.driver||b.route))rows.push(['行程',[b.driver?'司机 '+b.driver:'',b.route||''].filter(Boolean).join(' · ')]);
+ const fee=[['租金',rl]];if(disc>0)fee.push(['优惠','− '+f(disc)]);if(!ch)fee.push(['保险',ins>0?(N(b.insDays)>0&&Math.abs(ins-N(b.insDays)*INS_DAY)<.01?f(INS_DAY)+' × '+b.insDays+' 天 = ':'')+f(ins):'不买保险']);fee.push(['费用合计',f(total)]);
+ const pays=[];if(dj>0)pays.push(['已付定金','− '+f(dj)+(b.depositAt?'（'+md(b.depositAt)+' 已收）':'')]);if(!ch)pays.push(['押金',dep>0?'+ '+f(dep)+'（还车后退还）':'不收押金']);
+ const no=(String(b.startDate||'').replace(/-/g,'').slice(2))+'-'+String(b.id||'').slice(-4).toUpperCase();
+ return {biz:val('sl_biz')||String(S.settings.bizName||''),no,ok:dj>0,rows,fee,pays,pay:f(pay),payN:pay,note:(val('sl_note')||String(S.settings.slipNote??SLIP_NOTE)).trim(),ch,remark:String(b.note||'').trim()}}
+function slipText(d){const L='━━━━━━━━━━';return [(d.biz?d.biz+' · ':'')+'租车确认单',d.ok?'✅ 预约已确认':'⏳ 付定金后确认预约','单号：'+d.no,L,...d.rows.map(r=>r[0]+'：'+r[1]),L,...d.fee.map(r=>r[0]+'：'+r[1]),...d.pays.map(r=>r[0]+'：'+r[1]),L,'取车时需付：'+d.pay,d.note?L+'\n'+d.note:''].filter(Boolean).join('\n')}
+function slipCanvas(d){const W=720,P=40,F='"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif',cv=document.createElement('canvas'),x=cv.getContext('2d');
+ const wrap=(t,w,font)=>{x.font=font;const out=[];String(t).split('\n').forEach(par=>{let l='';for(const ch of par){if(x.measureText(l+ch).width>w&&l){out.push(l);l=ch}else l+=ch}out.push(l)});return out};
+ const ops=[];let y=0;const add=(h,fn)=>{const yy=y;ops.push(()=>fn(yy));y+=h};
+ add(118,yy=>{x.fillStyle='#1f2937';x.fillRect(0,yy,W,118);x.fillStyle='#fff';x.font='700 34px '+F;x.fillText('租车确认单',P,yy+56);x.font='18px '+F;x.fillStyle='#cbd5e1';x.fillText((d.biz?d.biz+'  ·  ':'')+'单号 '+d.no,P,yy+92);
+  const st=d.ok?'预约已确认':'待付定金',sw=(x.font='600 20px '+F,x.measureText(st).width+32);x.fillStyle=d.ok?'#16a34a':'#ea580c';x.beginPath();x.roundRect?x.roundRect(W-P-sw,yy+34,sw,40,20):x.rect(W-P-sw,yy+34,sw,40);x.fill();x.fillStyle='#fff';x.fillText(st,W-P-sw+16,yy+61)});
+ const row=(k,v,o={})=>{const lines=wrap(v,W-P*2-130,(o.b?'700 ':'')+'22px '+F),h=Math.max(1,lines.length)*32+14;add(h,yy=>{x.font='20px '+F;x.fillStyle='#64748b';x.fillText(k,P,yy+30);x.font=(o.b?'700 ':'')+'22px '+F;x.fillStyle=o.c||'#111827';lines.forEach((l,i)=>x.fillText(l,P+130,yy+30+i*32))})};
+ const sep=()=>add(26,yy=>{x.strokeStyle='#e5e7eb';x.lineWidth=2;x.beginPath();x.moveTo(P,yy+13);x.lineTo(W-P,yy+13);x.stroke()});
+ add(22,()=>{});d.rows.forEach(r=>row(r[0],r[1]));sep();d.fee.forEach(r=>row(r[0],r[1],r[0]==='费用合计'?{b:1}:{}));d.pays.forEach(r=>row(r[0],r[1],{c:r[0]==='已付定金'?'#16a34a':'#111827'}));
+ add(110,yy=>{x.fillStyle='#fff7ed';x.fillRect(P,yy+12,W-P*2,86);x.fillStyle='#9a3412';x.font='600 22px '+F;x.fillText('取车时需付',P+22,yy+64);x.font='700 38px '+F;x.fillStyle='#c2410c';const t=d.pay,tw=x.measureText(t).width;x.fillText(t,W-P-22-tw,yy+68)});
+ if(d.remark){add(8,()=>{});row('备注',d.remark)}
+ if(d.note){const ls=wrap(d.note,W-P*2,'18px '+F);add(30+ls.length*28,yy=>{x.font='600 18px '+F;x.fillStyle='#475569';x.fillText('取车须知',P,yy+24);x.font='18px '+F;x.fillStyle='#64748b';ls.forEach((l,i)=>x.fillText(l,P,yy+54+i*28))})}
+ add(56,yy=>{x.font='16px '+F;x.fillStyle='#94a3b8';x.fillText('出单日期 '+today(),P,yy+40)});
+ const S2=2;cv.width=W*S2;cv.height=y*S2;x.scale(S2,S2);x.fillStyle='#fff';x.fillRect(0,0,W,y);ops.forEach(fn=>fn());return cv}
+function slipForm(bid){const b=S.bookings.get(bid);if(!b)return;const ch=typeOf(b)==='charter';
+ const body=`<div class="fg">${fld('sl_biz','店名 · 显示在确认单上，选填','text',S.settings.bizName||'','maxlength="40"')}${ch?'':fld('sl_dep','押金','number',N(b.insDays)>0||N(b.insurance)>0?500:3000,numA)}<label class="f full"><span>取车须知 · 会记住，下次自动带上</span><textarea id="sl_note" rows="3" maxlength="400">${esc(S.settings.slipNote??SLIP_NOTE)}</textarea></label></div>
+ <div class="slipv"><img id="sl_img" alt="确认单预览"></div><div class="err" id="err" hidden></div>`;
+ openModal('租车确认单 · '+esc(b.customer),body,`<span class="sp"></span><button class="btn" data-act="close">关闭</button><button class="btn" data-act="sliptxt" data-id="${esc(bid)}">复制文字</button><button class="btn pri" data-act="slipimg" data-id="${esc(bid)}">保存 / 发送图片</button>`);
+ let t=null;const draw=()=>{const d=slipData(b);$('#sl_img').src=slipCanvas(d).toDataURL('image/png')};['sl_biz','sl_dep','sl_note'].forEach(i=>{const e=$('#'+i);if(e)e.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(draw,200)})});draw()}
+async function slipKeep(){const biz=val('sl_biz'),note=$('#sl_note')?$('#sl_note').value.trim():'';if(biz===String(S.settings.bizName||'')&&note===String(S.settings.slipNote??SLIP_NOTE).trim())return;S.settings.bizName=biz;S.settings.slipNote=note;try{await saveSettings()}catch(e){}}
+async function slipSave(bid){const b=S.bookings.get(bid);if(!b)return;const d=slipData(b),name='确认单 '+b.customer.replace(/[^\p{L}\p{N} _.-]/gu,'')+' '+b.startDate+'.png';slipKeep();
+ const blob=await new Promise(r=>slipCanvas(d).toBlob(r,'image/png'));if(!blob)return toast('生成图片失败',true);
+ try{const f=new File([blob],name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'租车确认单'});return}}catch(e){if(e&&e.name==='AbortError')return}
+ if(S.dl){try{await S.dl.save({filename:name,data:new Uint8Array(await blob.arrayBuffer())});toast('确认单图片已保存');return}catch(e){if(e&&e.code==='declined')return}}
+ try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('确认单图片已保存')}catch(e){toast('这个页面不允许保存图片，可以长按预览图保存',true)}}
+document.addEventListener('click',e=>{const k=e.target.closest('[data-act=bkslip],[data-act=sliptxt],[data-act=slipimg]');if(!k)return;const id=k.dataset.id,a=k.dataset.act;
+ if(a==='bkslip')slipForm(id);else if(a==='slipimg')slipSave(id);else{const b=S.bookings.get(id);if(!b)return;slipKeep();copyText(slipText(slipData(b))).then(ok=>{if(ok)toast('确认单文字已复制，可以直接粘贴发给客人');else copyQuote(slipText(slipData(b)),true)})}});
+
 /* ---------- 预约 ---------- */
 function bookForm(cid,bid,pre){
  const b=bid?S.bookings.get(bid):null;cid=b?b.carId:cid;
@@ -1135,7 +1176,7 @@ function bkDepForm(bid){const b=S.bookings.get(bid);if(!b)return;const c=S.cars.
  openModal('收定金 · 确认预约',`<div class="info"><div><span>客户</span><b>${esc(b.customer)}</b></div><div><span>车辆</span><b>${c?esc(c.name):'—'}</b></div><div><span>租期</span><b class="num">${esc(b.startDate)} 至 ${esc(b.endDate)}</b></div><div><span>预计应收</span><b class="num">${money(b.amount)}</b></div></div><div class="fg">${fld('bd_amt','定金金额 *','number',N(b.deposit)||'',numA)}${fld('bd_date','收定金日期','date',b.depositAt||today())}</div><p class="muted" style="margin:10px 0 0">定金不算收入；转为出租时会自动记成「已收金额」。</p><div class="err" id="err" hidden></div>`,`<span class="sp"></span><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="savebkdep" data-id="${esc(bid)}">确认收到定金</button>`)}
 async function saveBkDep(bid,btn){const b=S.bookings.get(bid);if(!b)return;const a=N(val('bd_amt'));if(!(a>0))return showErr('请填写定金金额');
  btn.disabled=true;if(await run(()=>put('bookings',{...b,deposit:a,depositAt:okDate(val('bd_date'))?val('bd_date'):today(),updatedAt:Date.now()}),'已收定金 '+(S.settings.currency||'')+a+'，预约已确认'))closeModal();else btn.disabled=false}
-const bkActs=b=>b.status==='pending'?`${bkConfirmed(b)?'':`<button class="btn" style="border-color:#e8590c;color:#c2410c" data-act="bkdep" data-id="${esc(b.id)}">收定金</button>`}<button class="btn pri" data-act="convbk" data-id="${esc(b.id)}">转为出租</button><button class="btn" data-act="editbk" data-id="${esc(b.id)}">修改</button><button class="btn dng" data-act="cancelbk" data-id="${esc(b.id)}">取消</button>`:`<button class="btn dng" data-act="delbk" data-id="${esc(b.id)}">删除</button>`;
+const bkActs=b=>b.status==='pending'?`${bkConfirmed(b)?'':`<button class="btn" style="border-color:#e8590c;color:#c2410c" data-act="bkdep" data-id="${esc(b.id)}">收定金</button>`}<button class="btn pri" data-act="convbk" data-id="${esc(b.id)}">转为出租</button><button class="btn" data-act="bkslip" data-id="${esc(b.id)}">确认单</button><button class="btn" data-act="editbk" data-id="${esc(b.id)}">修改</button><button class="btn dng" data-act="cancelbk" data-id="${esc(b.id)}">取消</button>`:`<button class="btn dng" data-act="delbk" data-id="${esc(b.id)}">删除</button>`;
 function renderBook(){
  const all=bookings(),cnt={pending:0,converted:0,cancelled:0,all:all.length};all.forEach(b=>cnt[b.status]=(cnt[b.status]||0)+1);cnt.nodep=all.filter(b=>b.status==='pending'&&!bkConfirmed(b)).length;
  $('#bfilters').innerHTML=[['pending','待取车'],['nodep','待收定金'],['converted','已转出租'],['cancelled','已取消'],['all','全部']].map(([k,l])=>`<button class="chip" data-act="bfilter" data-f="${k}" aria-pressed="${bfilter===k}">${l}<i class="num">${cnt[k]||0}</i></button>`).join('');
