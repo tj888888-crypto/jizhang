@@ -33,7 +33,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}.btn.dng{color:var(--busy)}.btn.dng.solid{background:var(--busy);border-color:var(--busy);color:#fff}.btn.ghost{background:transparent}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.slipv{margin-top:14px;background:var(--zone,#f1f5f9);border-radius:12px;padding:10px;text-align:center}.slipv img{max-width:100%;width:420px;border-radius:6px}
+.slipv{margin-top:14px;background:var(--zone,#f1f5f9);border-radius:12px;padding:10px;text-align:center}.slipv img{max-width:100%;width:420px;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -1088,53 +1088,19 @@ function slipInfo(b){const d=slipData(b),c=S.cars.get(b.carId),cur=String(S.sett
  const pays=[];if(dj>0)pays.push({k:'已付定金',s:b.depositAt?md(b.depositAt)+' 已收':'',v:'− '+f(dj),g:1});
  const dep=d.pays.find(x=>x[0]==='押金');if(dep)pays.push({k:'押金',s:dep[1]==='不收押金'?'':'还车验车后退还',v:dep[1]==='不收押金'?'不收押金':dep[1].replace('（还车后退还）','')});
  return {...d,car:c?c.name:'—',cust:String(b.customer||''),phone:String(b.phone||''),typ:TYPES[typeOf(b)],route:ch?[b.driver?'司机 '+b.driver:'',b.route||''].filter(Boolean).join(' · '):'',st:dd(b.startDate,b.startPm),en:dd(b.endDate,b.endPm),days,fees,sum:f(r2(list+ins-disc)),pays}}
-function slipCanvas(d0,b){const d=b?slipInfo(b):d0,W=760,M=30,P=M+62,R=W-P,C=W/2,
- SERIF='"Songti SC","STSong","Noto Serif CJK SC","Noto Serif SC","Source Han Serif SC","SimSun",serif',SANS='"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif',
- GOLD='#a6824a',GOLDL='#cdb07a',INK='#262320',MUTE='#8d8579',SOFT='#b9b0a2',PAPER='#fbf7ef';
- const cv=document.createElement('canvas'),x=cv.getContext('2d');
- const T=(t,X,Y,font,col,al,sp)=>{x.font=font;x.fillStyle=col;t=String(t);const ws=[...t].map(ch=>x.measureText(ch).width),tw=ws.reduce((a,b)=>a+b,0)+(sp||0)*(ws.length-1);let cx=al==='right'?X-tw:al==='center'?X-tw/2:X;if(!sp){x.fillText(t,cx,Y);return tw}[...t].forEach((ch,i)=>{x.fillText(ch,cx,Y);cx+=ws[i]+sp});return tw};
- const tw=(t,font,sp)=>{x.font=font;return [...String(t)].reduce((a,ch)=>a+x.measureText(ch).width,0)+(sp||0)*([...String(t)].length-1)};
+function slipCanvas(d){const W=720,P=40,F='"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif',cv=document.createElement('canvas'),x=cv.getContext('2d');
  const wrap=(t,w,font)=>{x.font=font;const out=[];String(t).split('\n').forEach(par=>{let l='';for(const ch of par){if(x.measureText(l+ch).width>w&&l){out.push(l);l=ch}else l+=ch}out.push(l)});return out};
- const hr=(y,a,c,col,w)=>{x.strokeStyle=col;x.lineWidth=w||1;x.beginPath();x.moveTo(a,y);x.lineTo(c,y);x.stroke()};
- const orn=(y,half)=>{hr(y,C-half,C-12,GOLDL,1);hr(y,C+12,C+half,GOLDL,1);x.fillStyle=GOLD;x.beginPath();x.moveTo(C,y-5);x.lineTo(C+5,y);x.lineTo(C,y+5);x.lineTo(C-5,y);x.closePath();x.fill()};
- const ops=[];let y=M;const add=(h,fn)=>{const yy=y;ops.push(()=>fn(yy));y+=h};
- const biz=d.biz||'';
- add(250,yy=>{const cy=yy+92;x.strokeStyle=GOLD;x.lineWidth=1.2;x.beginPath();x.arc(C,cy,32,0,Math.PI*2);x.stroke();x.strokeStyle=GOLDL;x.lineWidth=.8;x.beginPath();x.arc(C,cy,27,0,Math.PI*2);x.stroke();
-  const mono=biz?[...biz][0]:'租';T(mono,C,cy+11,'600 30px '+SERIF,GOLD,'center');
-  T(biz||'租车确认单',C,yy+178,'600 34px '+SERIF,INK,'center',biz?8:10);
-  orn(yy+206,96);T(biz?'租车确认单  ·  RENTAL CONFIRMATION':'RENTAL  CONFIRMATION',C,yy+238,'400 14px '+SERIF,GOLD,'center',3)});
- add(56,yy=>{T((d.ok?'✓  预约已确认':'○  待付定金后确认'),C,yy+34,'500 16px '+SANS,d.ok?GOLD:'#b86a3c','center',2)});
- add(34,()=>{});
- const carL=wrap(d.car,R-P,'600 40px '+SERIF);
- add(carL.length*52+44,yy=>{carL.forEach((l,i)=>T(l,C,yy+40+i*52,'600 40px '+SERIF,INK,'center',2));T(d.typ+(d.route?'  ·  '+d.route:''),C,yy+carL.length*52+28,'400 16px '+SANS,MUTE,'center',2)});
- add(40,()=>{});
- add(176,yy=>{hr(yy,P,R,'#e6dccb',1);x.strokeStyle='#e6dccb';x.beginPath();x.moveTo(C,yy+30);x.lineTo(C,yy+146);x.stroke();
-  const col=(lab,o,X)=>{T(lab,X,yy+48,'400 14px '+SERIF,GOLD,'center',6);T(o.big,X,yy+104,'600 38px '+SERIF,INK,'center');T(o.small,X,yy+138,'400 15px '+SANS,MUTE,'center',1)};
-  col('取 车',d.st,(P+C)/2);col('还 车',d.en,(C+R)/2);
-  const dl='共 '+d.days+' 天';x.font='500 14px '+SANS;const w=tw(dl,'500 14px '+SANS,2)+28;hr(yy+176,P,C-w/2,'#e6dccb',1);hr(yy+176,C+w/2,R,'#e6dccb',1);T(dl,C,yy+181,'500 14px '+SANS,GOLD,'center',2)});
- add(50,()=>{});
- add(70,yy=>{T('尊敬的  '+d.cust,C,yy+26,'600 24px '+SERIF,INK,'center',1);if(d.phone)T(d.phone,C,yy+58,'400 15px '+SANS,MUTE,'center',2)});
- add(36,()=>{});
- add(44,yy=>{T('费 用 明 细',C,yy+20,'400 14px '+SERIF,GOLD,'center',6)});
- const lead=(o,yy,f1,f2,col)=>{const lw=T(o.k,P,yy,f1,INK),vw=tw(o.v,f2);T(o.v,R,yy,f2,col||INK,'right');x.fillStyle=SOFT;for(let px=P+lw+14;px<R-vw-14;px+=7){x.beginPath();x.arc(px,yy-6,1,0,Math.PI*2);x.fill()}};
- const line=o=>add(o.s?64:48,yy=>{lead(o,yy+28,'400 19px '+SERIF,'500 20px '+SERIF,o.g?'#6b7f52':INK);if(o.s)T(o.s,P,yy+52,'400 14px '+SANS,MUTE,'left',1)});
- d.fees.forEach(line);
- add(26,yy=>hr(yy+12,P,R,GOLDL,1));
- add(52,yy=>lead({k:'费用合计',v:d.sum},yy+32,'600 20px '+SERIF,'600 22px '+SERIF));
- d.pays.forEach(line);
- add(30,()=>{});
- add(176,yy=>{hr(yy,P,R,GOLD,1);hr(yy+5,P,R,GOLDL,.6);hr(yy+171,P,R,GOLDL,.6);hr(yy+176,P,R,GOLD,1);
-  T('取车时需付',C,yy+52,'400 16px '+SERIF,GOLD,'center',6);T(d.pay,C,yy+124,'600 60px '+SERIF,INK,'center',1);T('AMOUNT DUE AT PICK-UP',C,yy+154,'400 12px '+SERIF,SOFT,'center',3)});
- if(d.remark){const ls=wrap(d.remark,R-P,'400 16px '+SANS);add(44+ls.length*28,yy=>{T('备 注',C,yy+34,'400 14px '+SERIF,GOLD,'center',6);ls.forEach((l,i)=>T(l,C,yy+64+i*28,'400 16px '+SANS,'#5a544b','center'))})}
- if(d.note){const ls=wrap(d.note,R-P,'400 16px '+SANS);add(64+ls.length*28,yy=>{T('取 车 须 知',C,yy+48,'400 14px '+SERIF,GOLD,'center',6);ls.forEach((l,i)=>T(l,C,yy+80+i*28,'400 16px '+SANS,'#5a544b','center'))})}
- add(180,yy=>{orn(yy+62,140);T('期待为您服务  ·  THANK YOU',C,yy+100,'400 15px '+SERIF,GOLD,'center',3);T('NO. '+d.no+'   ·   出单 '+today().replace(/-/g,'.'),C,yy+130,'400 12px '+SANS,SOFT,'center',2)});
- const H=y+M,SC=2;cv.width=W*SC;cv.height=H*SC;x.scale(SC,SC);
- x.fillStyle='#e9e3d7';x.fillRect(0,0,W,H);
- x.save();x.shadowColor='rgba(70,52,25,.16)';x.shadowBlur=30;x.shadowOffsetY=8;x.fillStyle=PAPER;x.fillRect(M,M,W-2*M,H-2*M);x.restore();
- const g=x.createRadialGradient(C,H*.35,60,C,H*.45,H*.8);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(222,208,182,.22)');x.fillStyle=g;x.fillRect(M,M,W-2*M,H-2*M);
- x.strokeStyle=GOLD;x.lineWidth=1.2;x.strokeRect(M+16,M+16,W-2*M-32,H-2*M-32);x.strokeStyle=GOLDL;x.lineWidth=.6;x.strokeRect(M+22,M+22,W-2*M-44,H-2*M-44);
- [[M+16,M+16],[W-M-16,M+16],[M+16,H-M-16],[W-M-16,H-M-16]].forEach(([a,c])=>{x.fillStyle=GOLD;x.beginPath();x.moveTo(a,c-6);x.lineTo(a+6,c);x.lineTo(a,c+6);x.lineTo(a-6,c);x.closePath();x.fill()});
- ops.forEach(fn=>fn());return cv}
+ const ops=[];let y=0;const add=(h,fn)=>{const yy=y;ops.push(()=>fn(yy));y+=h};
+ add(118,yy=>{x.fillStyle='#1f2937';x.fillRect(0,yy,W,118);x.fillStyle='#fff';x.font='700 34px '+F;x.fillText('租车确认单',P,yy+56);x.font='18px '+F;x.fillStyle='#cbd5e1';x.fillText((d.biz?d.biz+'  ·  ':'')+'单号 '+d.no,P,yy+92);
+  const st=d.ok?'预约已确认':'待付定金',sw=(x.font='600 20px '+F,x.measureText(st).width+32);x.fillStyle=d.ok?'#16a34a':'#ea580c';x.beginPath();x.roundRect?x.roundRect(W-P-sw,yy+34,sw,40,20):x.rect(W-P-sw,yy+34,sw,40);x.fill();x.fillStyle='#fff';x.fillText(st,W-P-sw+16,yy+61)});
+ const row=(k,v,o={})=>{const lines=wrap(v,W-P*2-160,(o.b?'700 ':'')+'22px '+F),h=Math.max(1,lines.length)*32+14;add(h,yy=>{x.font='20px '+F;x.fillStyle='#64748b';x.fillText(k,P,yy+30);x.font=(o.b?'700 ':'')+'22px '+F;x.fillStyle=o.c||'#111827';lines.forEach((l,i)=>x.fillText(l,P+160,yy+30+i*32))})};
+ const sep=()=>add(26,yy=>{x.strokeStyle='#e5e7eb';x.lineWidth=2;x.beginPath();x.moveTo(P,yy+13);x.lineTo(W-P,yy+13);x.stroke()});
+ add(22,()=>{});d.rows.forEach(r=>row(r[0],r[1]));sep();d.fee.forEach(r=>row(r[0],r[1],r[0]==='费用合计'?{b:1}:{}));d.pays.forEach(r=>row(r[0],r[1],{c:r[0]==='已付定金'?'#16a34a':'#111827'}));
+ add(110,yy=>{x.fillStyle='#fff7ed';x.fillRect(P,yy+12,W-P*2,86);x.fillStyle='#9a3412';x.font='600 22px '+F;x.fillText('取车时需付',P+22,yy+64);x.font='700 38px '+F;x.fillStyle='#c2410c';const t=d.pay,tw=x.measureText(t).width;x.fillText(t,W-P-22-tw,yy+68)});
+ if(d.remark){add(8,()=>{});row('备注',d.remark)}
+ if(d.note){const ls=wrap(d.note,W-P*2,'18px '+F);add(30+ls.length*28,yy=>{x.font='600 18px '+F;x.fillStyle='#475569';x.fillText('取车须知',P,yy+24);x.font='18px '+F;x.fillStyle='#64748b';ls.forEach((l,i)=>x.fillText(l,P,yy+54+i*28))})}
+ add(56,yy=>{x.font='16px '+F;x.fillStyle='#94a3b8';x.fillText('出单日期 '+today(),P,yy+40)});
+ const S2=2;cv.width=W*S2;cv.height=y*S2;x.scale(S2,S2);x.fillStyle='#fff';x.fillRect(0,0,W,y);ops.forEach(fn=>fn());return cv}
 function slipForm(bid){const b=S.bookings.get(bid);if(!b)return;const ch=typeOf(b)==='charter';
  const body=`<div class="fg">${fld('sl_biz','店名 · 显示在确认单上，选填','text',S.settings.bizName||'','maxlength="40"')}${ch?'':fld('sl_dep','押金','number',N(b.insDays)>0||N(b.insurance)>0?500:3000,numA)}<label class="f full"><span>取车须知 · 会记住，下次自动带上</span><textarea id="sl_note" rows="3" maxlength="400">${esc(S.settings.slipNote??SLIP_NOTE)}</textarea></label></div>
  <div class="slipv"><img id="sl_img" alt="确认单预览"></div><div class="err" id="err" hidden></div>`;
