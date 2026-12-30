@@ -34,6 +34,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .slipv{margin-top:14px;background:var(--zone,#f1f5f9);border-radius:12px;padding:10px;text-align:center}.slipv img{max-width:100%;width:420px;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.bkl{display:grid;gap:8px}
+.bkr{display:grid;grid-template-columns:auto 1fr auto 12px;gap:14px;align-items:center;width:100%;text-align:left;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.bkr:hover{border-color:var(--blue)}.bkr.dim{opacity:.55}
+.bkr small{display:block;font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap}
+.bkd{min-width:62px}.bkd b{font-size:16px}.bkm{min-width:0}.bkm b{font-size:15px}.bkm small{overflow:hidden;text-overflow:ellipsis}
+.bkn{text-align:right}.bkn small{font-weight:600}.chev{color:var(--mute);font-size:20px;line-height:1}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -535,6 +541,7 @@ function render(){
  $('#bkc').textContent=bookings().filter(b=>b.status==='pending').length||'';
  if(view==='board')renderBoard();else if(view==='orders')renderOrdersView();else if(view==='book')renderBook();else if(view==='avail')renderAvail();else if(view==='income')renderIncome();else renderData();
  if(S.hist&&!$('#ov').hidden)renderHistory(S.hist,true);
+ if(S.bkd&&view!=='book'&&!$('#ov').hidden)bkDetail(S.bkd,true);
 }
 function renderMode(){const m=$('#mode');m.className='mode';
  if(S.mode==='loading'){m.innerHTML=S.note==='slow'?'数据连接较慢… <button class="btn" data-act="offline" style="min-height:32px;padding:0 10px;font-size:13px;margin-left:6px">改用本机模式</button>':'正在连接数据…';return}
@@ -655,9 +662,9 @@ function renderData(){
 }
 
 /* ---------- 弹窗 ---------- */
-function openModal(title,body,foot,wide){S.hist=null;const o=$('#ov');o.innerHTML=`<div class="md ${wide?'wide':''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header class="mh"><h2>${esc(title)}</h2><button class="x" data-act="close" aria-label="关闭">×</button></header><div class="mb">${body}</div>${foot?`<footer class="mf">${foot}</footer>`:''}</div>`;o.hidden=false;document.body.classList.add('lock');
+function openModal(title,body,foot,wide){S.hist=null;S.bkd=null;const o=$('#ov');o.innerHTML=`<div class="md ${wide?'wide':''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header class="mh"><h2>${esc(title)}</h2><button class="x" data-act="close" aria-label="关闭">×</button></header><div class="mb">${body}</div>${foot?`<footer class="mf">${foot}</footer>`:''}</div>`;o.hidden=false;document.body.classList.add('lock');
  const f=o.querySelector('.mb input:not([type=file]):not([disabled])');if(f&&matchMedia('(min-width:700px)').matches)f.focus()}
-function closeModal(){$('#ov').hidden=true;$('#ov').innerHTML='';S.hist=null;document.body.classList.remove('lock')}
+function closeModal(){$('#ov').hidden=true;$('#ov').innerHTML='';S.hist=null;S.bkd=null;document.body.classList.remove('lock')}
 function ask(msg,ok='确定',danger=false){return new Promise(res=>{const el=$('#cf');el.innerHTML=`<div class="md sm" role="alertdialog" aria-modal="true"><p>${esc(msg)}</p><div class="mf"><button class="btn" data-a="0">取消</button><button class="btn ${danger?'dng solid':'pri'}" data-a="1">${esc(ok)}</button></div></div>`;el.hidden=false;el.querySelector('[data-a="1"]').focus();el.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;el.hidden=true;el.innerHTML='';res(b.dataset.a==='1')}})}
 let tt;function toast(msg,bad){const t=$('#toast');t.textContent=msg;t.className='toast'+(bad?' bad':'');t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,bad?4500:2200)}
 function showErr(msg){const e=$('#err');if(e){e.textContent=msg;e.hidden=!msg;if(msg)e.scrollIntoView({block:'nearest'})}return false}
@@ -1193,9 +1200,15 @@ function renderBook(){
  $('#btiles').innerHTML=`<div class="tile hl"><span>预估收入</span><b class="num">${money(tot)}</b><small>待取车 ${pd.length} 单的应收合计</small></div><div class="tile"><span>已收定金</span><b class="num">${money(dep)}</b><small>取车时还要收 ${money(Math.max(0,r2(tot-dep)))}</small></div><div class="tile"><span>本月取车</span><b class="num" style="color:var(--blue)">${money(sum(cm))}</b><small>${cm.length} 单</small></div><div class="tile"><span>下月及以后</span><b class="num">${money(sum(nm))}</b><small>${nm.length} 单</small></div>`}
  const list=all.filter(b=>bfilter==='all'||(bfilter==='nodep'?b.status==='pending'&&!bkConfirmed(b):b.status===bfilter)).sort((a,b)=>bfilter==='pending'||bfilter==='nodep'?String(a.startDate).localeCompare(String(b.startDate)):String(b.startDate).localeCompare(String(a.startDate)));
  if(!list.length){$('#blist').innerHTML=`<p class="muted">${bfilter==='pending'?'目前没有待取车的预约。点「新建预约」登记客户的提前预订。':'没有记录。'}</p>`;return}
- $('#blist').innerHTML=`<table class="stack"><thead><tr><th>取车日期</th><th>车辆</th><th>客户</th><th>租期</th><th class="r">应收 / 定金</th><th>状态</th><th></th></tr></thead><tbody>${list.map(b=>{const c=S.cars.get(b.carId),[cls,txt]=bkWhen(b);
-  return `<tr class="${b.status==='cancelled'?'dim':''}"><td><b class="num">${esc(b.startDate)}</b>${b.status==='pending'?`<span class="when ${cls}">${txt}</span>`:''}</td><td>${c?`<b>${esc(c.name)}</b>`:'<span class="muted">车辆已删除</span>'}</td><td><b>${esc(b.customer)}</b>${typeTag(b)}${b.phone?`<br><span class="muted">${esc(b.phone)}</span>`:''}${chxInfo(b)}${b.note?`<br><span class="muted">${esc(b.note)}</span>`:''}</td><td class="num">${md(b.startDate)} – ${md(b.endDate)}${pmT(b.endPm)}<span class="when">${billDays(b.startDate,b.endDate,b.endPm,b.startPm)} 天</span></td><td class="r num">${money(b.amount)}<span class="when">定金 ${money(b.deposit)}</span>${priceTag(b)}</td><td>${bkStatus(b)}</td><td><div class="tact">${bkActs(b)}</div></td></tr>`}).join('')}</tbody></table>`;
+ $('#blist').innerHTML=`<div class="bkl">${list.map(b=>{const c=S.cars.get(b.carId),[cls,txt]=bkWhen(b),days=billDays(b.startDate,b.endDate,b.endPm,b.startPm),pend=b.status==='pending',ok=bkConfirmed(b);
+  return `<button type="button" class="bkr ${b.status==='cancelled'?'dim':''}" data-act="bkview" data-id="${esc(b.id)}"><span class="bkd"><b class="num">${esc(md(b.startDate))}</b><small class="when ${pend?cls:''}">${pend?txt:BS[b.status]||''}</small></span><span class="bkm"><b>${esc(b.customer)}</b>${typeTag(b)}<small>${c?esc(c.name):'车辆已删除'} · ${days} 天</small></span><span class="bkn"><b class="num">${money(b.amount)}</b>${pend?`<small style="color:${ok?'var(--ok)':'#c2410c'}">${ok?'已收定金':'待收定金'}</small>`:''}</span><span class="chev" aria-hidden="true">›</span></button>`}).join('')}</div>`;
+ if(S.bkd&&!$('#ov').hidden)bkDetail(S.bkd,true);
 }
+function bkDetail(bid,re){const b=S.bookings.get(bid);if(!b){if(re){S.bkd=null;closeModal()}return}const c=S.cars.get(b.carId),days=billDays(b.startDate,b.endDate,b.endPm,b.startPm),[cls,txt]=bkWhen(b);
+ const row=(k,v)=>v?`<div><span>${k}</span><b>${v}</b></div>`:'';
+ const body=`<div class="info bkinfo">${row('客户',esc(b.customer)+typeTag(b)+(b.phone?`<span class="when">${esc(b.phone)}</span>`:''))}${row('车辆',c?esc(c.name):'<span class="muted">车辆已删除</span>')}${row('取车',`<span class="num">${esc(b.startDate)}${b.startPm?' 下午':' 上午'}</span>${b.status==='pending'?`<span class="when ${cls}">${txt}</span>`:''}`)}${row('还车',`<span class="num">${esc(b.endDate)}${b.endPm?' 下午':' 上午'}</span><span class="when">共 ${days} 天</span>`)}${row('应收',`<span class="num">${money(b.amount)}</span>${priceTag(b)}`)}${row('状态',bkStatus(b))}${chxInfo(b)?row('包车',chxInfo(b)):''}${b.note?row('备注',esc(b.note)):''}</div>`;
+ openModal('预约详情 · '+b.customer,body,`<div class="tact" style="flex-wrap:wrap;width:100%;justify-content:flex-end">${bkActs(b)}</div>`);S.bkd=bid}
+document.addEventListener('click',e=>{const k=e.target.closest('[data-act=bkview]');if(k)bkDetail(k.dataset.id)},true);
 /* ---------- 历史与修改 ---------- */
 function renderHistory(cid,refresh){
  const c=S.cars.get(cid);if(!c){if(refresh)closeModal();return}
